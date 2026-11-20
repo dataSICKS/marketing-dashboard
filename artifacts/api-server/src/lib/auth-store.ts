@@ -19,7 +19,8 @@ import type { SessionStage } from "@workspace/db";
  *
  * 置き場はReplitのPostgres（DATABASE_URL）。分析データのSupabaseとは分ける。
  * セッションとTOTPシークレットは運用データで、集計データと混ぜたくないため。
- * テーブルは `pnpm --filter db push`（post-merge.shが実行）で作られる。
+ * テーブルは開発環境の `pnpm --filter @workspace/db run push` で作成する。
+ * タスク統合時はpost-merge.shが適用し、公開用DBには再公開時に反映される。
  */
 
 export interface SessionWithUser {

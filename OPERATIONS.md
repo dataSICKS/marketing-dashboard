@@ -97,7 +97,21 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 `dashboard_users` / `dashboard_sessions` は **Replit の Postgres**（`DATABASE_URL`）側。
 分析データの Supabase とは分けている（DATA.md 参照）。
-`scripts/post-merge.sh` の `pnpm --filter db push` で自動作成されるため、手でDDLを流す必要はない。
+タスク統合時は `scripts/post-merge.sh` が
+`pnpm --fail-if-no-match --filter @workspace/db run push-force` を実行し、
+**開発用DB**へスキーマを適用する。パッケージが見つからない場合は成功扱いにせず停止する。
+
+**GitHubから `git pull` しただけでは、この処理は実行されない。**
+認証機能を取り込んだ後は、開発環境で次を実行する。
+
+```bash
+pnpm --fail-if-no-match --filter @workspace/db run push
+```
+
+開発用DBに `dashboard_users` / `dashboard_sessions` が作成されたことを確認してから再公開する。
+**公開用DBへのスキーマ反映はReplitの公開処理が行う。**
+公開用DBへ直接DDLを実行したり、起動時・ビルド時にテーブルを作る処理を追加したりしない。
+既存データを開発データで上書きする必要はない。
 
 ### 運用（SQLで行う作業）
 
