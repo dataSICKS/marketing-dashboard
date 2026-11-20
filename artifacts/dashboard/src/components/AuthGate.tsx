@@ -172,7 +172,7 @@ function NotConfiguredScreen({ missing }: { missing: string[] }) {
   );
 }
 
-function LoginScreen({ allowedDomains }: { allowedDomains: string[] }) {
+function LoginScreen() {
   const authError = useAuthErrorFromUrl();
   return (
     <Shell
@@ -188,11 +188,6 @@ function LoginScreen({ allowedDomains }: { allowedDomains: string[] }) {
       >
         Googleでログイン
       </a>
-      {allowedDomains.length > 0 && (
-        <p className="text-xs mt-4 leading-relaxed" style={{ color: MUTED }}>
-          ログインできるのは {allowedDomains.join(" / ")} のアカウントだけです。
-        </p>
-      )}
     </Shell>
   );
 }
@@ -563,7 +558,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const state = me.data?.state ?? "unauthenticated";
 
   if (state === "unauthenticated") {
-    return <LoginScreen allowedDomains={config.data?.allowedDomains ?? []} />;
+    return <LoginScreen />;
   }
   if (state === "totp_setup") {
     return <EnrollScreen onEnrolled={(codes) => setPendingBackupCodes(codes)} />;
