@@ -6,6 +6,7 @@ import {
 } from "../lib/auth-request.js";
 import { logger } from "../lib/logger.js";
 import type { DashboardSession, DashboardUser } from "@workspace/db";
+import { isDevelopmentPreview } from "../lib/auth-preview.js";
 
 declare module "express-serve-static-core" {
   interface Request {
@@ -25,6 +26,11 @@ export async function requireAuth(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  if (isDevelopmentPreview()) {
+    next();
+    return;
+  }
+
   if (!authIsConfigured()) {
     respondNotConfigured(res);
     return;

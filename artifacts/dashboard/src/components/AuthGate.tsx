@@ -508,6 +508,12 @@ function readApiError(err: unknown, fallback: string): string {
 }
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
+  // Viteの開発プレビュー限定。公開用ビルドでは必ず通常の認証画面を使用する。
+  if (import.meta.env.DEV) return <>{children}</>;
+  return <AuthenticatedGate>{children}</AuthenticatedGate>;
+}
+
+function AuthenticatedGate({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const [pendingBackupCodes, setPendingBackupCodes] = useState<string[] | null>(null);
 
