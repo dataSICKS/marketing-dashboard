@@ -6,12 +6,14 @@ import {
   useEnrollTotp,
   useVerifyTotp,
   useVerifyBackupCode,
+  getGetAuthConfigQueryKey,
   getGetAuthMeQueryKey,
   ApiError,
   type AuthMeResponse,
   type TotpEnrollResponse,
 } from "@workspace/api-client-react";
 import { BarChart2, ShieldCheck, KeyRound, Loader2, AlertTriangle } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 
 const YELLOW = "#FBBF24";
 const YELLOW_DARK = "#D97706";
@@ -347,12 +349,34 @@ function EnrollScreen({
   return (
     <Shell
       title="認証アプリを登録"
-      description="Google Authenticator・1Password などの認証アプリに下のキーを手入力して登録し、表示された6桁コードを入れてください。"
+      description="Google Authenticator・1Password などの認証アプリに、QRコードまたはセットアップキーのどちらかで登録し、表示された6桁コードを入力してください。"
     >
+      <div className="mb-5">
+        <h2 className="text-xs font-semibold" style={{ color: MUTED }}>
+          方法1：QRコードで設定
+        </h2>
+        <div className="mt-2 flex justify-center rounded-lg border bg-white p-2" style={{ borderColor: BORDER }}>
+          {/* 外部のQR生成サービスには送信せず、ブラウザ内だけで生成する。 */}
+          <QRCodeSVG
+            value={enrollment.otpauthUri}
+            size={192}
+            level="M"
+            marginSize={4}
+            title="認証アプリ登録用QRコード"
+            role="img"
+            aria-label="認証アプリ登録用QRコード"
+            style={{ maxWidth: "100%", height: "auto" }}
+            data-testid="qr-totp-setup"
+          />
+        </div>
+        <p className="text-xs mt-2 leading-relaxed" style={{ color: MUTED }}>
+          認証アプリの「QRコードをスキャン」で読み取ってください。
+        </p>
+      </div>
       <div className="mb-4">
-        <span className="text-xs font-semibold" style={{ color: MUTED }}>
-          セットアップキー
-        </span>
+        <h2 className="text-xs font-semibold" style={{ color: MUTED }}>
+          方法2：セットアップキーで設定
+        </h2>
         <div
           className="mt-1.5 rounded-lg px-3 py-3 font-mono text-sm break-all select-all"
           style={{ background: "#F9FAFB", border: `1px solid ${BORDER}`, color: TEXT, letterSpacing: "0.05em" }}
@@ -361,7 +385,7 @@ function EnrollScreen({
           {enrollment.secretFormatted}
         </div>
         <p className="text-xs mt-2 leading-relaxed" style={{ color: MUTED }}>
-          アカウント名は <span className="font-mono">{enrollment.account}</span>、種類は「時間ベース」を選びます。
+          上のキーを手入力してください。アカウント名は <span className="font-mono break-all">{enrollment.account}</span>、種類は「時間ベース」を選びます。
           スマホでこの画面を開いているなら{" "}
           <a href={enrollment.otpauthUri} style={{ color: YELLOW_DARK }}>
             このリンク
@@ -488,12 +512,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [pendingBackupCodes, setPendingBackupCodes] = useState<string[] | null>(null);
 
   const config = useGetAuthConfig({
-    query: { retry: false, staleTime: 5 * 60 * 1000 },
+    query: { queryKey: getGetAuthConfigQueryKey(), retry: false, staleTime: 5 * 60 * 1000 },
   });
   const configured = config.data?.configured === true;
 
   const me = useGetAuthMe({
     query: {
+      queryKey: getGetAuthMeQueryKey(),
       enabled: configured,
       retry: false,
       staleTime: 30 * 1000,
