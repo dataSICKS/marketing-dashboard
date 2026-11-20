@@ -107,7 +107,7 @@ function Shell({
             <BarChart2 size={16} color="#fff" />
           </div>
           <span className="text-sm font-bold" style={{ color: TEXT }}>
-            Mail Analytics
+            Abema Marketing Report
           </span>
         </div>
         <h1 className="text-lg font-bold mb-2" style={{ color: TEXT }}>
