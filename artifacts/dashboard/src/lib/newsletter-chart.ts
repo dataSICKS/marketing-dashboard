@@ -1,11 +1,5 @@
 export type TimeGranularity = "day" | "week" | "month";
-export function recentNewsletterDateRange(now = new Date()) {
-  const from = new Date(now);
-  from.setDate(from.getDate() - 29);
-  const format = (date: Date) =>
-    `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
-  return { from: format(from), to: format(now) };
-}
+export { recentDateRange as recentNewsletterDateRange } from "./default-date-range.ts";
 
 /** Chart type follows the metric, regardless of tab or available point count. */
 export const newsletterSeriesUsesBars = (isRate: boolean) => !isRate;

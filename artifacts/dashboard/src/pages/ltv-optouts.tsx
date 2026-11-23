@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MonthDistributionChart, MailDistributionChart } from "@/components/LtvOptoutCharts";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
 import { formatNumber, formatDate } from "@/lib/format";
+import { recentDateRange } from "@/lib/default-date-range";
 
 const YELLOW = "#FBBF24";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
@@ -27,14 +28,18 @@ const PAGE_SIZES = [25, 50, 100];
 
 interface Draft { monthFrom: string; monthTo: string; optoutFrom: string; optoutTo: string; customerCode: string }
 const EMPTY: Draft = { monthFrom: "", monthTo: "", optoutFrom: "", optoutTo: "", customerCode: "" };
+function defaultFilters(): Draft {
+  const { from, to } = recentDateRange(new Date(), "-");
+  return { ...EMPTY, optoutFrom: from, optoutTo: to };
+}
 
 const nn = (v: number | null | undefined) => (v == null ? "判定不可" : formatNumber(v));
 const dateText = (v: string | null | undefined) => (v ? v.replace(/-/g, "/") : "不明");
 
 export default function LtvOptoutsPage() {
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(EMPTY);
-  const [applied, setApplied] = useState<Draft>(EMPTY);
+  const [draft, setDraft] = useState<Draft>(defaultFilters);
+  const [applied, setApplied] = useState<Draft>(draft);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 

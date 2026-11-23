@@ -19,6 +19,7 @@ import LtvProductRatios from "@/components/LtvProductRatios";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatNumber, formatDate } from "@/lib/format";
+import { recentMonthRange } from "@/lib/default-date-range";
 
 const YELLOW = "#FBBF24";
 
@@ -102,8 +103,9 @@ export default function LtvPage() {
   const queryClient = useQueryClient();
 
   const dataset = "all" as const;
-  const [monthFrom, setMonthFrom] = useState<string | undefined>(undefined);
-  const [monthTo, setMonthTo] = useState<string | undefined>(undefined);
+  const [initialMonths] = useState(recentMonthRange);
+  const [monthFrom, setMonthFrom] = useState<string | undefined>(initialMonths.from);
+  const [monthTo, setMonthTo] = useState<string | undefined>(initialMonths.to);
   const [splitBy, setSplitBy] = useState<GetLtvDataSplitBy>("none");
   const [tableSplitBy, setTableSplitBy] = useState<GetLtvDataSplitBy>("firstProduct");
   const [tableTimeGroupBy, setTableTimeGroupBy] = useState<GetLtvDataTimeGroupBy>("month");
@@ -163,7 +165,10 @@ export default function LtvPage() {
   const items: LtvMetrics[] = useMemo(() => data?.items ?? [], [data]);
   const segments = data?.segments ?? [];
   const isSplit = (data?.splitBy ?? "none") !== "none";
-  const months = monthOptions(filters?.monthMin, filters?.monthMax);
+  const months = [...new Set([
+    ...monthOptions(filters?.monthMin, filters?.monthMax),
+    ...[monthFrom, monthTo].filter((month): month is string => !!month),
+  ])].sort();
   const tablePeriodLabel = `${monthFrom ? monthText(monthFrom) : data?.monthMin ?? "最初"} 〜 ${monthTo ? monthText(monthTo) : data?.monthMax ?? "最後"}`;
 
   /** 月ごとに1点へ畳む。内訳ありなら系列ごとのキーを持たせる。 */

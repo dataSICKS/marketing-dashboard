@@ -45,6 +45,7 @@ import {
 import { makeClarityTooltip } from "@/lib/clarity-tooltip";
 import { RefreshCw, MousePointerClick, CheckCircle, TrendingUp, BookmarkPlus, ChevronDown, Trash2, X, Pencil, Check } from "lucide-react";
 import EfoDateRangePicker, { type EfoDateRange } from "@/components/EfoDateRangePicker";
+import { recentDateRange } from "@/lib/default-date-range";
 import MultiSelectCombobox from "@/components/MultiSelectCombobox";
 import ClarityDataNotice from "@/components/ClarityDataNotice";
 import { resolveClarityDate } from "@/lib/clarity-availability";
@@ -1102,23 +1103,12 @@ function PresetDropdown({
 
 // ─── Main Page ────────────────────────────────────────────────────
 function defaultClarityDateRange(): EfoDateRange {
-  const toD = new Date();
-  const fromD = new Date(toD);
-  fromD.setDate(fromD.getDate() - 29);
-  const fmt = (d: Date) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
-  return { from: fmt(fromD), to: fmt(toD) };
+  return recentDateRange();
 }
 
 export default function EfoPage() {
   const [groupBy, setGroupBy] = useState<GroupBy>("week");
-  const defaultDateRange = (() => {
-    const toD = new Date();
-    const fromD = new Date(toD);
-    fromD.setDate(fromD.getDate() - 29);
-    const fmt = (d: Date) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
-    return { from: fmt(fromD), to: fmt(toD) };
-  })();
-  const [sharedDateRange, setSharedDateRange] = useState<EfoDateRange | null>(defaultDateRange);
+  const [sharedDateRange, setSharedDateRange] = useState<EfoDateRange | null>(recentDateRange);
   const [filterA, setFilterA] = useState<SegmentFilter>({ profileNames: [], adCodes: [], dateRange: null });
   const [filterB, setFilterB] = useState<SegmentFilter>({ profileNames: [], adCodes: [], dateRange: null });
   const [deviceA, setDeviceA] = useState<DeviceTab>("合計");
