@@ -1,8 +1,8 @@
 const STEPS = [
   ["greeting", "挨拶"],
   ["name", "名前入力"],
-  ["contact", "連絡先"],
   ["address", "住所"],
+  ["contact", "連絡先"],
   ["product", "商品選択"],
   ["payment", "決済"],
   ["confirm_preview", "確認画面"],

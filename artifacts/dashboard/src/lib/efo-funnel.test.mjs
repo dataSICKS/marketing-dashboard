@@ -2,6 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildEfoFunnel } from "./efo-funnel.ts";
 
+test("address precedes contact and cumulative arrivals follow that fixed order", () => {
+  const rows = buildEfoFunnel([
+    { scenario: "contact", count: 20 },
+    { scenario: "address", count: 10 },
+    { scenario: "name", count: 30 },
+    { scenario: "submission", count: 40 },
+  ], { accessCount: 100, cvCount: 35 });
+  assert.deepEqual(rows.map((row) => row.raw), [
+    "greeting", "name", "address", "contact", "submission", "cv",
+  ]);
+  assert.equal(rows.find((row) => row.raw === "address").arrival, 70);
+  assert.equal(rows.find((row) => row.raw === "address").rate, 0.7);
+  assert.equal(rows.find((row) => row.raw === "contact").arrival, 60);
+  assert.equal(rows.find((row) => row.raw === "contact").rate, 0.6);
+  assert.equal(rows.at(-1).rate, 0.35);
+});
+
 test("CV uses the KPI numerator and launch denominator, not submission counts", () => {
   const rows = buildEfoFunnel([
     { scenario: "name", count: 147 },
