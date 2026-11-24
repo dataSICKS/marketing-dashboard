@@ -253,6 +253,7 @@ function KpiRow({ summary, isLoading, color }: { summary: EfoMetrics | undefined
     ...(hasLp ? [{ label: "LP CVR", value: formatPercent(summary!.lpCvr ?? 0), sub: null }] : []),
   ];
   return (
+    <>
     <div className="flex flex-wrap" style={{ borderBottom: "1px solid #F0F0F0" }}>
       {items.map((k, i) => (
         <div
@@ -270,6 +271,19 @@ function KpiRow({ summary, isLoading, color }: { summary: EfoMetrics | undefined
         </div>
       ))}
     </div>
+    {!isLoading && summary && (
+      <div className="bg-white px-4 py-2 text-[11px] leading-5 text-gray-500" style={{ borderBottom: "1px solid #F0F0F0" }} data-testid="chat-cvr-formula">
+        <div>
+          チャットCVR ＝ CV数 ÷ 起動数 × 100
+          <span className="ml-2 font-medium text-gray-700">
+            {formatNumber(summary.cvCount)}件 ÷ {formatNumber(summary.accessCount)}件 × 100
+            {summary.accessCount > 0 ? ` ＝ ${formatPercent(summary.cvr)}` : "（起動数0件のため算出不可）"}
+          </span>
+        </div>
+        <div>CV集計のCV数を使用します。下の「送信完了」のセッション件数とは集計元が異なります。</div>
+      </div>
+    )}
+    </>
   );
 }
 
@@ -356,9 +370,18 @@ function ArrivalFunnel({ scenarios, color }: { scenarios: EfoExitScenarioCount[]
     cumulative += exitMap.get(step) ?? 0;
     arrivals.unshift({ raw: step, name: FUNNEL_LABELS[step] ?? step, arrival: cumulative });
   }
-  const total = arrivals[0]?.arrival ?? 1;
+  const total = arrivals[0]?.arrival ?? 0;
+  const excluded = scenarios.filter((s) => !FUNNEL_ORDER.includes(s.scenario)).reduce((sum, s) => sum + s.count, 0);
+  const submission = exitMap.get("submission");
   return (
     <div className="space-y-1.5">
+      <div className="text-[11px] leading-5 text-gray-500" data-testid="funnel-formula">
+        <div>到達率（推計）＝ そのステップ以降で終了したセッション件数 ÷ 対象セッション総数 × 100</div>
+        <div>分母：図に含まれるステップの合計 <strong className="text-gray-700">{formatNumber(total)}件</strong>。起動数とは異なります。</div>
+        <div>最終ステップの記録から逆算した推計で、実際の到達イベント数ではありません。</div>
+        {excluded > 0 && <div>定義外のステップ {formatNumber(excluded)}件は分母・分子から除外しています。</div>}
+      </div>
+      {arrivals.length === 0 && <p className="py-3 text-xs text-gray-400">対象ステップのデータなし</p>}
       {arrivals.map((d) => {
         const pct = total > 0 ? (d.arrival / total) * 100 : 0;
         const isGoal = d.raw === "submission";
@@ -371,12 +394,23 @@ function ArrivalFunnel({ scenarios, color }: { scenarios: EfoExitScenarioCount[]
                 style={{ width: `${pct}%`, background: isGoal ? "#10B981" : color, opacity: isGoal ? 1 : 0.5 + pct / 200 }}
               />
             </div>
-            <span className="text-xs w-16 text-right shrink-0 font-medium" style={{ color: "#374151" }}>
-              {pct.toFixed(1)}%
+            <span className="w-28 text-right shrink-0" style={{ color: "#374151" }}>
+              <span className="block text-xs font-medium">{total > 0 ? `${pct.toFixed(1)}%` : "—"}</span>
+              <span className="block text-[10px] text-gray-500">{formatNumber(d.arrival)}件 ÷ {formatNumber(total)}件</span>
             </span>
           </div>
         );
       })}
+      {submission != null && (
+        <div className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] leading-5 text-emerald-900" data-testid="submission-rate-formula">
+          <div>送信完了率 ＝ 最終ステップが「送信完了」の件数 ÷ 対象セッション総数 × 100</div>
+          <div className="font-medium">
+            {formatNumber(submission)}件 ÷ {formatNumber(total)}件 × 100
+            {total > 0 ? ` ＝ ${(submission / total * 100).toFixed(1)}%` : "（対象0件のため算出不可）"}
+          </div>
+          <div>上のチャットCVRとは分子・分母の集計元が異なるため、一致しない場合があります。</div>
+        </div>
+      )}
     </div>
   );
 }
