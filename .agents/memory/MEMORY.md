@@ -18,3 +18,4 @@
 - [Opt-out date precision](optout-date-precision.md) — 元シートのオプトアウト日は日次スナップショットのオン→オフ検出日の前日。実操作日時として扱わない。
 - [Opt-out delivery history](newsletter-optout-history.md) — 顧客別履歴は元シートのma_rawにあるが、期間の網羅性と成功ステータスを確認してから「何通目」を集計する。
 - [Dashboard access policy](dashboard-access-policy.md) — Googleログイン＋認証アプリのコード確認を全員必須にし、指定3ドメインだけを完全一致で許可する方針。
+- [EFOの説明表示](efo-display-guidance.md) — CVR・到達率の件数と計算式の常時表示は見づらいと取り消された。定義の質問はまずチャットで説明する。
