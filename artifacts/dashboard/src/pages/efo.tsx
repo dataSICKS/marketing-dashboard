@@ -49,6 +49,7 @@ import { recentDateRange } from "@/lib/default-date-range";
 import MultiSelectCombobox from "@/components/MultiSelectCombobox";
 import ClarityDataNotice from "@/components/ClarityDataNotice";
 import { resolveClarityDate } from "@/lib/clarity-availability";
+import { buildEfoFunnel } from "@/lib/efo-funnel";
 
 type GroupBy = GetEfoDataGroupBy;
 
@@ -68,19 +69,6 @@ const GROUP_TABS: { value: GroupBy; label: string }[] = [
   { value: "month", label: "月別" },
   { value: "template", label: "テンプレ別" },
 ];
-
-const FUNNEL_ORDER = ["start", "greeting", "name", "contact", "address", "product", "payment", "confirm_preview", "submission"];
-const FUNNEL_LABELS: Record<string, string> = {
-  start: "開始",
-  greeting: "挨拶",
-  name: "名前入力",
-  contact: "連絡先",
-  address: "住所",
-  product: "商品選択",
-  payment: "決済",
-  confirm_preview: "確認画面",
-  submission: "送信完了",
-};
 
 // ─── Segment Selector ─────────────────────────────────────────────
 interface SegmentFilter {
@@ -343,36 +331,27 @@ function CvrTrendChart({ items, color, campaigns = [] }: { items: EfoMetrics[]; 
 }
 
 // ─── Arrival Funnel ────────────────────────────────────────────────
-function ArrivalFunnel({ scenarios, color }: { scenarios: EfoExitScenarioCount[]; color: string }) {
-  if (scenarios.length === 0) {
+function ArrivalFunnel({ scenarios, summary, color }: { scenarios: EfoExitScenarioCount[]; summary: EfoMetrics | undefined; color: string }) {
+  const arrivals = buildEfoFunnel(scenarios, summary);
+  if (arrivals.length === 0 || (scenarios.length === 0 && !summary?.accessCount && !summary?.cvCount)) {
     return <div className="h-28 flex items-center justify-center text-xs" style={{ color: "#bbb" }}>データなし</div>;
   }
-  const exitMap = new Map<string, number>(scenarios.map((s) => [s.scenario, s.count]));
-  const orderedSteps = FUNNEL_ORDER.filter((s) => exitMap.has(s));
-  let cumulative = 0;
-  const arrivals: { raw: string; name: string; arrival: number }[] = [];
-  for (let i = orderedSteps.length - 1; i >= 0; i--) {
-    const step = orderedSteps[i];
-    cumulative += exitMap.get(step) ?? 0;
-    arrivals.unshift({ raw: step, name: FUNNEL_LABELS[step] ?? step, arrival: cumulative });
-  }
-  const total = arrivals[0]?.arrival ?? 1;
   return (
     <div className="space-y-1.5">
       {arrivals.map((d) => {
-        const pct = total > 0 ? (d.arrival / total) * 100 : 0;
-        const isGoal = d.raw === "submission";
+        const pct = d.rate * 100;
+        const isGoal = d.raw === "cv";
         return (
-          <div key={d.raw} className="flex items-center gap-2">
-            <span className="text-xs w-16 text-right shrink-0" style={{ color: "#6B7280" }}>{d.name}</span>
+          <div key={d.raw} className="flex items-center gap-2" data-testid={`funnel-step-${d.raw}`}>
+            <span className="text-xs w-20 text-right shrink-0" style={{ color: "#6B7280" }}>{d.name}</span>
             <div className="flex-1 h-4 rounded-full overflow-hidden" style={{ background: "#F3F4F6" }}>
               <div
                 className="h-full rounded-full"
-                style={{ width: `${pct}%`, background: isGoal ? "#10B981" : color, opacity: isGoal ? 1 : 0.5 + pct / 200 }}
+                style={{ width: `${Math.min(100, Math.max(0, pct))}%`, background: isGoal ? "#10B981" : color, opacity: isGoal ? 1 : Math.min(1, 0.5 + pct / 200) }}
               />
             </div>
             <span className="text-xs w-16 text-right shrink-0 font-medium" style={{ color: "#374151" }}>
-              {pct.toFixed(1)}%
+              {formatPercent(d.rate)}
             </span>
           </div>
         );
@@ -563,7 +542,7 @@ function SegmentPanel({
             {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-4 rounded-full" />)}
           </div>
         ) : (
-          <ArrivalFunnel scenarios={exitScenarios} color={color} />
+          <ArrivalFunnel scenarios={exitScenarios} summary={summary} color={color} />
         )}
       </div>
 
