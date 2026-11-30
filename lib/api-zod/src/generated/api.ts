@@ -969,12 +969,22 @@ export const GetOptoutMailAnalysisResponse = zod.object({
         missingDeliveries: zod
           .number()
           .describe(
-            "Of those, deliveries with no per-customer record; export this scenario again to close the gap",
+            "The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer",
           ),
       }),
     )
     .describe(
       "Scenarios whose per-customer export is incomplete, largest gap first",
+    ),
+  scenariosNotInAggregate: zod
+    .array(
+      zod.object({
+        scenarioName: zod.string(),
+        deliveries: zod.number(),
+      }),
+    )
+    .describe(
+      "Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100%",
     ),
   scenarios: zod
     .array(

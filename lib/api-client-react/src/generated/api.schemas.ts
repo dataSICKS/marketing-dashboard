@@ -527,11 +527,16 @@ export interface OptoutBlastResponse {
   excessRate: number;
 }
 
+export interface ScenarioDeliveries {
+  scenarioName: string;
+  deliveries: number;
+}
+
 export interface OptoutMailMissingScenario {
   scenarioName: string;
   /** Deliveries the aggregate report counts for this scenario in the window */
   deliveries: number;
-  /** Of those, deliveries with no per-customer record; export this scenario again to close the gap */
+  /** The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer */
   missingDeliveries: number;
 }
 
@@ -618,6 +623,8 @@ export interface OptoutMailAnalysis {
   coverage: OptoutMailCoverage;
   /** Scenarios whose per-customer export is incomplete, largest gap first */
   missingScenarios: OptoutMailMissingScenario[];
+  /** Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100% */
+  scenariosNotInAggregate: ScenarioDeliveries[];
   /** Every scenario in the delivery history with the figures the one-off/step split is derived from */
   scenarios: MaScenarioSummary[];
   /** One-off blasts measured against the days around the send, since a blast reaches everyone at once and has no Nth-email position */

@@ -148,6 +148,7 @@ export * from "./optoutMailMissingScenario";
 export * from "./optoutMailNodeItem";
 export * from "./optoutMailSequenceBucket";
 export * from "./optoutMailSequenceNodes";
+export * from "./scenarioDeliveries";
 export * from "./syncLtvDataset";
 export * from "./syncLtvParams";
 export * from "./totpEnrollResponse";

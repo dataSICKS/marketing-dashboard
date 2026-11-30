@@ -1814,13 +1814,20 @@ components:
         excessOptouts: { type: integer }
         excessRate: { type: number, description: Excess divided by deliveries. The share of recipients this blast pushed into opting out }
 
+    ScenarioDeliveries:
+      type: object
+      required: [scenarioName, deliveries]
+      properties:
+        scenarioName: { type: string }
+        deliveries: { type: integer }
+
     OptoutMailMissingScenario:
       type: object
       required: [scenarioName, deliveries, missingDeliveries]
       properties:
         scenarioName: { type: string }
         deliveries: { type: integer, description: Deliveries the aggregate report counts for this scenario in the window }
-        missingDeliveries: { type: integer, description: "Of those, deliveries with no per-customer record; export this scenario again to close the gap" }
+        missingDeliveries: { type: integer, description: "The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer" }
 
     OptoutMailSequenceBucket:
       type: object
@@ -1895,7 +1902,7 @@ components:
 
     OptoutMailAnalysis:
       type: object
-      required: [coverage, missingScenarios, scenarios, blasts, sequence, nodes, lowVolumeNodes, nodesBySequence, frequency, ltvCohorts, notes]
+      required: [coverage, missingScenarios, scenariosNotInAggregate, scenarios, blasts, sequence, nodes, lowVolumeNodes, nodesBySequence, frequency, ltvCohorts, notes]
       properties:
         coverage:
           $ref: "#/components/schemas/OptoutMailCoverage"
@@ -1904,6 +1911,11 @@ components:
           description: Scenarios whose per-customer export is incomplete, largest gap first
           items:
             $ref: "#/components/schemas/OptoutMailMissingScenario"
+        scenariosNotInAggregate:
+          type: array
+          description: Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100%
+          items:
+            $ref: "#/components/schemas/ScenarioDeliveries"
         scenarios:
           type: array
           description: Every scenario in the delivery history with the figures the one-off/step split is derived from

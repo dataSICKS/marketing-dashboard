@@ -10,6 +10,6 @@ export interface OptoutMailMissingScenario {
   scenarioName: string;
   /** Deliveries the aggregate report counts for this scenario in the window */
   deliveries: number;
-  /** Of those, deliveries with no per-customer record; export this scenario again to close the gap */
+  /** The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer */
   missingDeliveries: number;
 }
