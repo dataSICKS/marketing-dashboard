@@ -5,6 +5,7 @@
 - [Newsletter subject changes](newsletter-subject-changes.md) — use actual delivered subjects; split matrix subjects when selected, with a dedicated column; never relabel history with the latest subject.
 - [Recharts category labels](recharts-category-labels.md) — custom ticks need compact measurement labels for compound identities, or valid categories can disappear.
 - [Git remote safety](git-remote-safety.md) — remote URLs may contain credentials; redact URL user information before displaying repository configuration.
+- [Workspace type checks](workspace-typechecks.md) — after pulls, use the root type check to rebuild shared declarations before diagnosing missing exports.
 - [Newsletter time comparisons](newsletter-time-comparisons.md) — calendar buckets must respect date filters; campaign KPI boundaries stay exact when weeks/months straddle a change.
 - [Newsletter matrix layout](newsletter-matrix-layout.md) — periods stay columns; selectable scenario/subject/template fields control regrouping, not just visibility.
 - [Newsletter click rate](newsletter-click-rate.md) — ユーザー指定：メルマガのクリック率はクリック数 ÷ 開封数。配信数を分母にしない。
