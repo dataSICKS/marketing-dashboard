@@ -1,9 +1,6 @@
 import { useState } from "react";
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-} from "recharts";
 import type {
-  OptoutMailAnalysis, OptoutMailSequenceBucket, OptoutMailNodeItem, OptoutMailLtvCohort,
+  OptoutMailAnalysis, OptoutMailNodeItem,
   OptoutBlastResponse, MaScenarioSummary,
 } from "@workspace/api-client-react";
 import { AlertTriangle, Info } from "lucide-react";
@@ -108,75 +105,6 @@ export function CoverageNotice({ data }: { data: OptoutMailAnalysis }) {
         </div>
       </div>
     </div>
-  );
-}
-
-/* ──────────────────── ① 何通目で解除されやすいか ──────────────────── */
-
-function HazardTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: OptoutMailSequenceBucket }> }) {
-  if (!active || !payload?.length) return null;
-  const p = payload[0].payload;
-  return (
-    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs shadow-sm">
-      <div className="font-semibold text-gray-800">{p.sequence}通目</div>
-      <div className="mt-1 tabular-nums text-gray-600">
-        到達 {formatNumber(p.reached)} 人のうち {formatNumber(p.churned)} 人が解除 → {pct(p.hazard)}
-      </div>
-      <div className="tabular-nums text-gray-400">ここまでの累積解除 {pct(p.cumulativeShare)}</div>
-    </div>
-  );
-}
-
-export function SequenceHazard({ data }: { data: OptoutMailAnalysis }) {
-  const buckets = data.sequence;
-  return (
-    <Section testId="card-sequence-hazard"
-      title="何通目で解除されやすいか"
-      lead="その通数まで受け取った人を分母にした、その通で解除する率（ハザード）です。母数が小さい右端は率が暴れるので、到達人数と併せて読んでください。">
-      {buckets.length === 0 ? <Empty>表示できる配信履歴がありません。</Empty> : (
-        <>
-          <div style={{ height: 240 }} data-testid="chart-sequence-hazard">
-            <ResponsiveContainer width="100%" height="100%" debounce={0}>
-              <BarChart data={buckets} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
-                <XAxis dataKey="sequence" stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false}
-                  tickFormatter={(v) => `${v}通目`} />
-                <YAxis stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={44}
-                  tickFormatter={(v) => `${((v as number) * 100).toFixed(1)}%`} />
-                <Tooltip content={<HazardTooltip />} cursor={{ fill: "rgba(0,0,0,0.04)" }} isAnimationActive={false} />
-                <Bar dataKey="hazard" name="解除率" maxBarSize={36} radius={[3, 3, 0, 0]} isAnimationActive={false}>
-                  {buckets.map((b) => (
-                    <Cell key={b.sequence} fill={b.reached < THIN_EVIDENCE ? BAR_THIN : BAR} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-xs">
-              <thead className="bg-gray-50 text-gray-500">
-                <tr><Th>通目</Th><Th right>到達した顧客</Th><Th right>その通で解除</Th><Th right>解除率</Th><Th right>累積解除率</Th></tr>
-              </thead>
-              <tbody>
-                {buckets.map((b) => (
-                  <tr key={b.sequence} className="border-t border-gray-100" data-testid={`row-sequence-${b.sequence}`}>
-                    <Td>{b.sequence}通目</Td>
-                    <Td right dim={b.reached < THIN_EVIDENCE}>{formatNumber(b.reached)}</Td>
-                    <Td right>{formatNumber(b.churned)}</Td>
-                    <Td right dim={b.reached < THIN_EVIDENCE}>{pct(b.hazard)}</Td>
-                    <Td right dim>{pct(b.cumulativeShare)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-[11px] leading-5 text-gray-400">
-            薄い色と灰色の数字は到達 {formatNumber(THIN_EVIDENCE)} 人未満です。判定できなかった解除（解除日当日の配信のみ {formatNumber(data.coverage.undecidableSameDay)} 人／
-            解除前の記録なし {formatNumber(data.coverage.undecidableNoHistory)} 人）は、どの通目にも入れていません。
-          </p>
-        </>
-      )}
-    </Section>
   );
 }
 
@@ -287,65 +215,6 @@ export function FrequencyHazard({ data }: { data: OptoutMailAnalysis }) {
     </Section>
   );
 }
-
-/* ──────────────────── ② LTVと解除 ──────────────────── */
-
-function diffText(cohort: OptoutMailLtvCohort) {
-  const diff = cohort.withLtv180 - cohort.withoutLtv180;
-  return `${diff > 0 ? "+" : ""}${formatNumber(diff)}`;
-}
-
-export function LtvByOptout({ data }: { data: OptoutMailAnalysis }) {
-  const cohorts = data.ltvCohorts.filter((cohort) => cohort.withCount + cohort.withoutCount > 0);
-  return (
-    <Section testId="card-ltv-optout"
-      title="LTVと解除の関係"
-      lead="初回購入月ごとに、解除した顧客と解除していない顧客のLTVを比べます。顧客単位で、複数定期がある顧客は最も早い初回購入月の定期に寄せています。">
-      {cohorts.length === 0 ? <Empty>比較できる購入データがありません。</Empty> : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-xs" data-testid="table-ltv-cohorts">
-            <thead className="bg-gray-50 text-gray-500">
-              <tr>
-                <Th>初回購入月</Th>
-                <Th right>解除なし</Th><Th right>LTV180</Th>
-                <Th right>解除あり</Th><Th right>LTV180</Th>
-                <Th right>差</Th><Th right>解除率</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {cohorts.map((cohort) => (
-                <tr key={cohort.cohortMonth} className="border-t border-gray-100" data-testid={`row-cohort-${cohort.cohortMonth}`}>
-                  <Td>
-                    {cohort.cohortMonth.replace("-", "/")}
-                    {!cohort.mature180 && <span className="ml-1 rounded bg-gray-100 px-1 py-0.5 text-[10px] text-gray-500">180日未経過</span>}
-                  </Td>
-                  <Td right>{formatNumber(cohort.withoutCount)}</Td>
-                  <Td right dim={!cohort.mature180}>¥{formatNumber(cohort.withoutLtv180)}</Td>
-                  <Td right dim={cohort.withCount < 30}>{formatNumber(cohort.withCount)}</Td>
-                  <Td right dim={!cohort.mature180 || cohort.withCount < 30}>¥{formatNumber(cohort.withLtv180)}</Td>
-                  <Td right dim={!cohort.mature180 || cohort.withCount < 30}>{diffText(cohort)}</Td>
-                  <Td right dim>{pct(cohort.optoutRate)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <ul className="mt-3 list-disc space-y-1 pl-4 text-[11px] leading-5 text-gray-400">
-        <li>「180日未経過」の月はLTV180がまだ伸びる途中です。この月同士でなら比べられますが、成熟した月との比較はできません。</li>
-        <li>解除あり30人未満の月は灰色にしています。差が偶然で動く範囲です。</li>
-        <li>
-          解除率が新しい月ほど低いのは、解除する時間がまだ短いためです。月をまたいだ解除率の比較はできません。
-        </li>
-        <li>
-          <strong>差がマイナスでも、配信を止めたからLTVが下がったとは言えません。</strong>
-          解約した顧客がついでに配信も止めた、という逆向きの説明が同じくらい成り立ちます。このデータでは区別できません。
-        </li>
-      </ul>
-    </Section>
-  );
-}
-
 
 /* ─────────────── オプトアウト側の一致と、外した一括処理 ─────────────── */
 
@@ -527,17 +396,13 @@ export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
     <>
       <CoverageNotice data={data} />
       <MatchNotice data={data} />
-      {/* 初回配信月で束ねたコホート。全期間をまとめた SequenceHazard の分解版なので、
-          範囲の開示のすぐ後・全期間の通目の前に置く。 */}
+      {/* 通目別の解除率は、初回配信月で束ねたコホートの合算で見る。
+          範囲の開示のすぐ後に置く。 */}
       <OptoutMonthCohorts data={data} />
       <ScenarioList data={data} />
       <BlastResponses data={data} />
-      <SequenceHazard data={data} />
       <NodeHazard data={data} />
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5">
-        <FrequencyHazard data={data} />
-        <LtvByOptout data={data} />
-      </div>
+      <FrequencyHazard data={data} />
       <AnalysisNotes data={data} />
     </>
   );

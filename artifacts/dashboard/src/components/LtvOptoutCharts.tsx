@@ -1,5 +1,5 @@
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import type { LtvOptoutMonthBucket, LtvOptoutMailBucket } from "@workspace/api-client-react";
+import type { LtvOptoutMonthBucket } from "@workspace/api-client-react";
 import { formatNumber, formatPercent } from "@/lib/format";
 
 const BAR = "#61A9BD";
@@ -46,13 +46,4 @@ export function MonthDistributionChart({ buckets }: { buckets: LtvOptoutMonthBuc
     count: b.count, share: b.share, unknown: false,
   }));
   return <CountChart data={data} testId="chart-month-distribution" />;
-}
-
-export function MailDistributionChart({ buckets }: { buckets: LtvOptoutMailBucket[] }) {
-  const data: Point[] = buckets.map((b) => ({
-    label: b.observedCount == null ? "判定不可" : b.label,
-    fullLabel: b.observedCount == null ? `${b.label}（前日までの記録なし・0通とは限りません）` : `${b.label}（前日までに記録された配信完了数）`,
-    count: b.count, share: b.share, unknown: b.observedCount == null,
-  }));
-  return <CountChart data={data} testId="chart-mail-distribution" />;
 }

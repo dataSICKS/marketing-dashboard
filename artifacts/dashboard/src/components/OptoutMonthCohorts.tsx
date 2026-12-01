@@ -22,7 +22,7 @@ const RAMP_INK = ["#0F2A35", "#0F2A35", "#FFFFFF", "#FFFFFF", "#FFFFFF"] as cons
 
 /** その月の末日からこの日数が経っていないコホートは、解除する時間がまだ短い。 */
 const MATURE_DAYS = 90;
-/** この人数に届かないコホートは率が暴れるので、折れ線には出さず表だけに残す。 */
+/** この人数に届かないコホートは率が暴れるので、解除率の数字を灰色にする。 */
 const MIN_COHORT = 200;
 /** セルの到達人数がこれ未満なら色を塗らず、灰色の数字だけにする。 */
 const CELL_MIN_REACHED = 100;
@@ -64,22 +64,6 @@ function MonthTooltip({ active, payload, isRate }: {
   );
 }
 
-function SequenceTooltip({ active, payload, label }: {
-  active?: boolean; label?: unknown;
-  payload?: Array<{ payload: { sequence: number; reached: number; churned: number; hazard: number } }>;
-}) {
-  if (!active || !payload?.length) return null;
-  const p = payload[0].payload;
-  return (
-    <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs shadow-sm">
-      <div className="font-semibold text-gray-800">{String(label)}通目</div>
-      <div className="mt-1 tabular-nums text-gray-600">
-        到達 {formatNumber(p.reached)} 人のうち {formatNumber(p.churned)} 人 → {pct(p.hazard)}
-      </div>
-    </div>
-  );
-}
-
 const AXIS = { stroke: "#D1D5DB", fontSize: 10, tickLine: false, axisLine: false } as const;
 
 /** コホート人数。件数は棒。 */
@@ -117,35 +101,7 @@ function CohortRateChart({ cohorts }: { cohorts: OptoutMailMonthCohort[] }) {
   );
 }
 
-/** 月ごとの小さな折れ線。系列を1本に保てるので、月の識別を色に頼らない。 */
-function HazardSparkChart({ cohort }: { cohort: OptoutMailMonthCohort }) {
-  const points = cohort.sequence.filter((item) => item.sequence <= MAX_SEQUENCE_COLUMNS);
-  return (
-    <div className="min-w-0" data-testid={`spark-${cohort.cohortMonth}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-1">
-        <h3 className="text-xs font-bold text-gray-700">{monthLabel(cohort.cohortMonth)}</h3>
-        <span className="text-[11px] tabular-nums text-gray-400">
-          {formatNumber(cohort.customers)}人 ／ 解除 {pct(cohort.optoutRate)}
-          {cohort.observedDays < MATURE_DAYS && <span className="ml-1 text-amber-700">未成熟</span>}
-        </span>
-      </div>
-      <div style={{ height: 130 }}>
-        <ResponsiveContainer width="100%" height="100%" debounce={0}>
-          <LineChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
-            <XAxis dataKey="sequence" {...AXIS} interval={0} />
-            <YAxis {...AXIS} width={40} tickFormatter={(v) => `${((v as number) * 100).toFixed(1)}%`} />
-            <Tooltip content={<SequenceTooltip />} isAnimationActive={false} />
-            <Line type="monotone" dataKey="hazard" name="解除率" stroke={MARK} strokeWidth={2}
-              dot={{ r: 4, fill: MARK, stroke: "#fff", strokeWidth: 2 }} activeDot={{ r: 6 }} isAnimationActive={false} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
-
-interface PooledBucket { sequence: number; reached: number; churned: number; hazard: number }
+interface PooledBucket { sequence: number; reached: number; churned: number; hazard: number; cumulativeShare: number }
 
 /**
  * 選んだ月のコホートを合算する。
@@ -168,13 +124,20 @@ function poolCohorts(cohorts: OptoutMailMonthCohort[]) {
       churned.set(bucket.sequence, (churned.get(bucket.sequence) ?? 0) + bucket.churned);
     }
   }
+  let cumulative = 0;
   const sequence: PooledBucket[] = [...reached.keys()]
     .sort((a, b) => a - b)
     .filter((position) => position <= MAX_SEQUENCE_COLUMNS)
     .map((position) => {
       const at = reached.get(position) ?? 0;
       const lost = churned.get(position) ?? 0;
-      return { sequence: position, reached: at, churned: lost, hazard: at > 0 ? lost / at : 0 };
+      cumulative += lost;
+      return {
+        sequence: position, reached: at, churned: lost,
+        hazard: at > 0 ? lost / at : 0,
+        // 分母はコホート全員。「ここまでで何%が解除し終わったか」を見る。
+        cumulativeShare: customers > 0 ? cumulative / customers : 0,
+      };
     });
   return { customers, optouts, sameDay, sequence };
 }
@@ -188,6 +151,7 @@ function PooledTooltip({ active, payload }: { active?: boolean; payload?: Array<
       <div className="mt-1 tabular-nums text-gray-600">
         到達 {formatNumber(p.reached)} 人のうち {formatNumber(p.churned)} 人が解除 → {pct(p.hazard)}
       </div>
+      <div className="tabular-nums text-gray-400">ここまでの累積解除 {pct(p.cumulativeShare)}</div>
       {p.reached < POOLED_MIN_REACHED && (
         <div className="text-amber-700">到達{formatNumber(POOLED_MIN_REACHED)}人未満・根拠が弱い</div>
       )}
@@ -243,6 +207,7 @@ function PooledHazard({ cohorts, months }: { cohorts: OptoutMailMonthCohort[]; m
               <th className="px-3 py-2 text-right font-medium">到達</th>
               <th className="px-3 py-2 text-right font-medium">直後に解除</th>
               <th className="px-3 py-2 text-right font-medium">解除率</th>
+              <th className="px-3 py-2 text-right font-medium">累積解除</th>
             </tr>
           </thead>
           <tbody>
@@ -254,6 +219,7 @@ function PooledHazard({ cohorts, months }: { cohorts: OptoutMailMonthCohort[]; m
                   <td className={`px-3 py-2 text-right tabular-nums ${weak ? "text-gray-400" : ""}`}>{formatNumber(bucket.reached)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{formatNumber(bucket.churned)}</td>
                   <td className={`px-3 py-2 text-right tabular-nums ${weak ? "text-gray-400" : ""}`}>{pct(bucket.hazard)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-gray-400">{pct(bucket.cumulativeShare)}</td>
                 </tr>
               );
             })}
@@ -263,6 +229,7 @@ function PooledHazard({ cohorts, months }: { cohorts: OptoutMailMonthCohort[]; m
       <p className="mt-2 text-[11px] leading-5 text-gray-400">
         解除推定日が初回配信日と同じ{formatNumber(pooled.sameDay)}人は、どの通目にも入れていません（同じ日の中の前後が分からないため）。
         到達{formatNumber(POOLED_MIN_REACHED)}人未満の通目は棒を薄く・数字を灰色にしています。
+        「累積解除」は選んだコホート全員を分母に、その通目までに解除し終わった割合です。
       </p>
     </>
   );
@@ -318,7 +285,6 @@ export function OptoutMonthCohorts({ data }: { data: OptoutMailAnalysis }) {
   // 全体が白っぽくなるのを避けるため。
   const max = Math.max(0, ...cohorts.flatMap((cohort) =>
     cohort.sequence.filter((item) => item.reached >= CELL_MIN_REACHED).map((item) => item.hazard)));
-  const sparks = cohorts.filter((cohort) => cohort.customers >= MIN_COHORT);
   const immature = cohorts.filter((cohort) => cohort.observedDays < MATURE_DAYS).map((c) => monthLabel(c.cohortMonth));
   const totalSameDay = cohorts.reduce((sum, c) => sum + c.sameDayOptouts, 0);
   const totalNoHistory = cohorts.reduce((sum, c) => sum + c.noHistoryOptouts, 0);
@@ -466,20 +432,6 @@ export function OptoutMonthCohorts({ data }: { data: OptoutMailAnalysis }) {
           </p>
         )}
       </section>
-
-      {sparks.length > 0 && (
-        <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-month-sequence-sparks">
-          <h2 className="text-sm font-bold text-gray-900">コホートごとの解除率のかたち</h2>
-          <p className="mt-0.5 text-xs leading-5 text-gray-400">
-            同じ縦軸で月ごとに並べています。1枚に{formatNumber(MIN_COHORT)}人以上のコホートだけを出し、
-            線は1本に保っています（月を色で見分けさせないため）。立ち上がりに集中しているのか、
-            特定の通目に山があるのかを、月をまたいで見比べてください。
-          </p>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {sparks.map((cohort) => <HazardSparkChart key={cohort.cohortMonth} cohort={cohort} />)}
-          </div>
-        </section>
-      )}
     </>
   );
 }
