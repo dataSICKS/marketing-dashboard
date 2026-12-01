@@ -3,6 +3,7 @@ import { AlertTriangle, Info } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import { formatNumber } from "@/lib/format";
+import { useState } from "react";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 
@@ -11,6 +12,7 @@ const EVENT_LABELS: Record<string, string> = {
 };
 
 export default function LinyFlowPage() {
+  const [route, setRoute] = useState<"normal" | "amagift">("normal");
   const query = useGetLinyScenarioFlow({
     query: { queryKey: getGetLinyScenarioFlowQueryKey(), staleTime: 5 * 60 * 1000 },
   });
@@ -38,6 +40,8 @@ export default function LinyFlowPage() {
   const summaryOf = (route: string) => routeSummaries.find((s) => s.route === route);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
+  const normalIdentifiers = new Set(normal.flatMap(n => n.identifiers));
+  const sharedIdentifiers = [...new Set(amagift.flatMap(n => n.identifiers).filter(id => normalIdentifiers.has(id)))];
   const measured = nodes.filter((n) => n.measured).length;
   const sicks = scenarioCounts.filter((s) => s.name.startsWith("SICKS提案用"));
 
@@ -83,20 +87,26 @@ export default function LinyFlowPage() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-8 xl:flex-row">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-1" role="group" aria-label="表示する経路">
+          {(["normal", "amagift"] as const).map(value => (
+            <button key={value} type="button" aria-pressed={route === value} onClick={() => setRoute(value)}
+              className={`rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-amber-600 ${route === value ? "bg-amber-100 text-amber-700 shadow-sm" : "text-gray-500 hover:bg-white"}`}>
+              {value === "normal" ? "通常経路" : "アマギフQR経由"}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-gray-500">工程を選択すると詳しい実績を表示します</span>
+      </div>
+      <div>
         <LinyFlowDiagram
-          nodes={normal}
-          days={normalDays}
-          title="通常経路"
-          subtitle="友だち追加 → 診断 → 結果で4分岐。Day2・7・20に診断回答による分岐がある"
-          summary={summaryOf("normal")}
-        />
-        <LinyFlowDiagram
-          nodes={amagift}
-          days={amagiftDays}
-          title="アマギフQR経由"
-          subtitle="アマギフ受取から入る。診断の分岐は無く、Day2・7・20は配信しない。全員向けの工程は通常経路とURLが共通"
-          summary={summaryOf("amagift")}
+          key={route}
+          nodes={route === "normal" ? normal : amagift}
+          days={route === "normal" ? normalDays : amagiftDays}
+          title={route === "normal" ? "通常経路" : "アマギフQR経由"}
+          subtitle={route === "normal" ? "Day0・2はQ1の回答別レーン。Day7はQ2、Day20はQ3の回答であらためて分岐します。" : "アマギフ受取から始まる分岐のない経路。Day2・7・20の回答別配信はありません。"}
+          summary={summaryOf(route)}
+          sharedIdentifiers={sharedIdentifiers}
         />
       </div>
 
