@@ -49,9 +49,11 @@ function Empty({ children }: { children: React.ReactNode }) {
 /* ───────────────────────── 網羅率の警告 ───────────────────────── */
 
 export function CoverageNotice({ data }: { data: OptoutMailAnalysis }) {
-  const { coverageRatio, aggregateDeliveries, deliveryEvents } = data.coverage;
+  const { coverageRatio, aggregateDeliveries } = data.coverage;
   const missing = data.missingScenarios;
+  const extra = data.scenariosNotInAggregate;
   if (!missing.length && (coverageRatio === null || coverageRatio >= 0.95)) return null;
+  const shortfall = missing.reduce((total, item) => total + item.missingDeliveries, 0);
   return (
     <div role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900"
       style={{ border: "1px solid #FDE68A" }} data-testid="alert-delivery-coverage">
@@ -59,13 +61,14 @@ export function CoverageNotice({ data }: { data: OptoutMailAnalysis }) {
         <AlertTriangle size={14} className="mt-0.5 shrink-0" />
         <div className="min-w-0">
           <strong>顧客ごとの配信履歴は、まだ全部そろっていません。</strong>
-          {aggregateDeliveries !== null && (
-            <> 同じ期間の集計側が {formatNumber(aggregateDeliveries)} 通に対し、顧客ごとの記録は {formatNumber(deliveryEvents)} 件です。</>
+          {coverageRatio !== null && (
+            <> 集計側にもあるシナリオで見て <strong>{pct(coverageRatio)}</strong> ぶんしか取り込めていません
+              {aggregateDeliveries !== null && <>（集計側 {formatNumber(aggregateDeliveries)} 通・不足 {formatNumber(shortfall)} 通）</>}。
+            </>
           )}
           <div className="mt-1">
-            MAのCSVはシナリオ1本ずつ手で書き出すため、書き出していないシナリオの配信は記録に入りません。
+            MAのCSVはシナリオ1本ずつ手で書き出すため、書き出していないぶんは記録に入りません。
             そのぶん受信通数が実際より少なく見え、<strong>「何通目」は取得できている配信の中での順番</strong>になります。
-            実際にはその前に別のシナリオのメールが届いている可能性があります。
           </div>
           {missing.length > 0 && (
             <div className="mt-2">
@@ -73,16 +76,33 @@ export function CoverageNotice({ data }: { data: OptoutMailAnalysis }) {
               <ul className="mt-1 space-y-0.5">
                 {missing.map((item) => (
                   <li key={item.scenarioName} className="tabular-nums break-words">
-                    不足 {formatNumber(item.missingDeliveries)} 通 ／ 期間内の配信 {formatNumber(item.deliveries)} 通
+                    不足 {formatNumber(item.missingDeliveries)} 通 ／ 集計側 {formatNumber(item.deliveries)} 通
                     <span className="ml-1 font-mono text-[11px]">{item.scenarioName}</span>
                   </li>
                 ))}
               </ul>
             </div>
           )}
+          {extra.length > 0 && (
+            <div className="mt-2">
+              <div className="font-semibold">集計タブに出てこないシナリオ（網羅率の計算から外しています）</div>
+              <ul className="mt-1 space-y-0.5">
+                {extra.map((item) => (
+                  <li key={item.scenarioName} className="tabular-nums break-words">
+                    {formatNumber(item.deliveries)} 通
+                    <span className="ml-1 font-mono text-[11px]">{item.scenarioName}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1 text-[11px] text-amber-800/80">
+                これらは個票にしか無いので、分子に足すと網羅率が100%を超えて意味が壊れます。
+                比較は<strong>両方にあるシナリオだけ</strong>で行っています。
+              </div>
+            </div>
+          )}
           <div className="mt-2 text-[11px] text-amber-800/80">
-            集計側の配信数も、メルマガ分析の取り込みをやり直すまでは実際より少なく出ます（読み取り行数の上限を広げたばかりのため）。
-            不足の通数は<strong>少なくともこの数</strong>と読んでください。
+            不足の数は「集計側の通数 − 個票の通数」です。
+            集計側のほうが少ないシナリオもあるため（抽出条件が違う）、マイナスは不足に数えていません。
           </div>
         </div>
       </div>

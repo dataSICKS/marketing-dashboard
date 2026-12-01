@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeOptoutMail } from "./optout-mail-analysis.ts";
+import { analyzeOptoutMail, coverageAgainstAggregate } from "./optout-mail-analysis.ts";
 
 const event = (customerCode, date, templateName = "T", nodeId = "n1", scenarioName = "S") =>
   ({ customerCode, date, templateName, nodeId, scenarioName });
@@ -216,4 +216,42 @@ test("シナリオ一覧と一斉配信の表はそのまま渡る", () => {
     { ...metadata, scenarios, blasts: [] });
   assert.deepEqual(result.scenarios, scenarios);
   assert.deepEqual(result.blasts, []);
+});
+
+test("網羅率は集計側にもあるシナリオだけで出す（100%を超えさせない）", () => {
+  // 実データで 307,565/218,684=140.5% と出て「まだ揃っていません」と矛盾した表示になっていた。
+  // 一斉配信(me&re)や停止済みシナリオは集計タブに載っていないため。
+  const events = [
+    event("a", "2026-03-01", "T1", "n1", "集計にある"),
+    event("b", "2026-03-01", "T1", "n1", "集計にある"),
+    ...Array.from({ length: 50 }, (_, i) => event(`x${i}`, "2026-03-02", "T9", "n9", "集計に無い一斉配信")),
+  ];
+  const aggregate = [
+    { deliveryDate: "2026-03-01", scenarioName: "集計にある", templateName: "T1", deliveryCount: 4 },
+  ];
+  const coverage = coverageAgainstAggregate(snapshot(events), aggregate, (v) => v);
+  assert.equal(coverage.aggregateDeliveries, 4);
+  assert.equal(coverage.coverageRatio, 0.5);          // 2/4。52/4 にしない
+  assert.deepEqual(coverage.scenariosNotInAggregate, [{ scenarioName: "集計に無い一斉配信", deliveries: 50 }]);
+});
+
+test("不足はシナリオ単位の差で出す（テンプレ名で突き合わせない）", () => {
+  // MAでテンプレートが削除されると個票側の名前が化けるため、名前照合だと
+  // 取り込み済みでも「丸ごと不足」と誤検知する（実データで 17,762通あるのに 19,458通不足と出た）。
+  const events = [
+    event("a", "2026-03-01", "削除されたテンプレート", "n1", "S"),
+    event("b", "2026-03-01", "削除されたテンプレート", "n1", "S"),
+    event("c", "2026-03-01", "削除されたテンプレート", "n1", "S"),
+  ];
+  const aggregate = [{ deliveryDate: "2026-03-01", scenarioName: "S", templateName: "元の名前", deliveryCount: 5 }];
+  const coverage = coverageAgainstAggregate(snapshot(events), aggregate, (v) => v);
+  assert.deepEqual(coverage.missingScenarios, [{ scenarioName: "S", deliveries: 5, missingDeliveries: 2 }]);
+});
+
+test("集計側のほうが少ないシナリオを不足に数えない", () => {
+  const events = Array.from({ length: 9 }, (_, i) => event(`c${i}`, "2026-03-01", "T", "n", "S"));
+  const aggregate = [{ deliveryDate: "2026-03-01", scenarioName: "S", templateName: "T", deliveryCount: 5 }];
+  const coverage = coverageAgainstAggregate(snapshot(events), aggregate, (v) => v);
+  assert.deepEqual(coverage.missingScenarios, []);
+  assert.equal(coverage.coverageRatio, 9 / 5);  // 比率は隠さず出す（分母の抽出条件が違う合図）
 });

@@ -473,6 +473,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /liny/scenario-flow:
+    get:
+      operationId: getLinyScenarioFlow
+      tags: [line]
+      summary: Diagnostic scenario flow with per-step reach, clicks, CV and CVR
+      responses:
+        "200":
+          description: "Reach is an estimate; clicks and CV are measured"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinyScenarioFlowResponse"
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /ltv/optout-analysis:
     get:
       operationId: getLtvOptoutAnalysis
@@ -1307,6 +1326,56 @@ components:
       required:
         - status
 
+    LinyScenarioFlowNode:
+      type: object
+      required: [id, day, route, branch, label, column, reached, pending, clicks, clickFriends, cv, identifiers, measured]
+      properties:
+        id: { type: string }
+        day: { type: integer }
+        route: { type: string, enum: [normal, amagift] }
+        branch: { type: string, enum: [all, q1, q2, q3] }
+        choice: { type: string, nullable: true }
+        label: { type: string }
+        column: { type: number }
+        reached: { type: integer, description: "Estimated: friends whose scenario started at least day days ago" }
+        pending: { type: integer, description: "Friends not yet at this day; the number will still grow" }
+        clicks: { type: integer }
+        clickFriends: { type: integer }
+        cv: { type: integer }
+        clickRate: { type: number, nullable: true }
+        cvr: { type: number, nullable: true }
+        cvrOnReach: { type: number, nullable: true }
+        identifiers:
+          type: array
+          items: { type: string }
+        measured: { type: boolean, description: "False means not measured, not zero" }
+    LinyScenarioCount:
+      type: object
+      required: [name, event, count]
+      properties:
+        name: { type: string }
+        event: { type: string }
+        count: { type: integer }
+    LinyScenarioFlowResponse:
+      type: object
+      required: [nodes, normalDays, amagiftDays, scenarioCounts, notes, asOf]
+      properties:
+        nodes:
+          type: array
+          items: { $ref: "#/components/schemas/LinyScenarioFlowNode" }
+        normalDays:
+          type: array
+          items: { type: integer }
+        amagiftDays:
+          type: array
+          items: { type: integer }
+        scenarioCounts:
+          type: array
+          items: { $ref: "#/components/schemas/LinyScenarioCount" }
+        notes:
+          type: array
+          items: { type: string }
+        asOf: { type: string }
     ErrorResponse:
       type: object
       properties:
@@ -1814,13 +1883,20 @@ components:
         excessOptouts: { type: integer }
         excessRate: { type: number, description: Excess divided by deliveries. The share of recipients this blast pushed into opting out }
 
+    ScenarioDeliveries:
+      type: object
+      required: [scenarioName, deliveries]
+      properties:
+        scenarioName: { type: string }
+        deliveries: { type: integer }
+
     OptoutMailMissingScenario:
       type: object
       required: [scenarioName, deliveries, missingDeliveries]
       properties:
         scenarioName: { type: string }
         deliveries: { type: integer, description: Deliveries the aggregate report counts for this scenario in the window }
-        missingDeliveries: { type: integer, description: "Of those, deliveries with no per-customer record; export this scenario again to close the gap" }
+        missingDeliveries: { type: integer, description: "The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer" }
 
     OptoutMailSequenceBucket:
       type: object
@@ -1895,7 +1971,7 @@ components:
 
     OptoutMailAnalysis:
       type: object
-      required: [coverage, missingScenarios, scenarios, blasts, sequence, nodes, lowVolumeNodes, nodesBySequence, frequency, ltvCohorts, notes]
+      required: [coverage, missingScenarios, scenariosNotInAggregate, scenarios, blasts, sequence, nodes, lowVolumeNodes, nodesBySequence, frequency, ltvCohorts, notes]
       properties:
         coverage:
           $ref: "#/components/schemas/OptoutMailCoverage"
@@ -1904,6 +1980,11 @@ components:
           description: Scenarios whose per-customer export is incomplete, largest gap first
           items:
             $ref: "#/components/schemas/OptoutMailMissingScenario"
+        scenariosNotInAggregate:
+          type: array
+          description: Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100%
+          items:
+            $ref: "#/components/schemas/ScenarioDeliveries"
         scenarios:
           type: array
           description: Every scenario in the delivery history with the figures the one-off/step split is derived from

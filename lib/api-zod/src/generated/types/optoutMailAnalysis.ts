@@ -14,11 +14,14 @@ import type { OptoutMailMissingScenario } from "./optoutMailMissingScenario";
 import type { OptoutMailNodeItem } from "./optoutMailNodeItem";
 import type { OptoutMailSequenceBucket } from "./optoutMailSequenceBucket";
 import type { OptoutMailSequenceNodes } from "./optoutMailSequenceNodes";
+import type { ScenarioDeliveries } from "./scenarioDeliveries";
 
 export interface OptoutMailAnalysis {
   coverage: OptoutMailCoverage;
   /** Scenarios whose per-customer export is incomplete, largest gap first */
   missingScenarios: OptoutMailMissingScenario[];
+  /** Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100% */
+  scenariosNotInAggregate: ScenarioDeliveries[];
   /** Every scenario in the delivery history with the figures the one-off/step split is derived from */
   scenarios: MaScenarioSummary[];
   /** One-off blasts measured against the days around the send, since a blast reaches everyone at once and has no Nth-email position */

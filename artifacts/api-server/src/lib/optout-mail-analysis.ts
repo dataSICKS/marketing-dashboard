@@ -81,7 +81,15 @@ const median = (values: number[]): number => {
  *
  * MAのCSVはシナリオ1本ずつ手で書き出すため、書き出していないシナリオの配信は個票に存在しない。
  * そのぶん顧客の受信通数が実際より少なく見え、「何通目」も前にずれる。
- * どのシナリオを出し直せばよいかを画面に出せるように、テンプレート名で突き合わせる。
+ *
+ * **比較は集計側にあるシナリオだけで行う。** 集計タブに無いシナリオ（一斉配信や停止済みの
+ * シナリオ）まで分子に足すと、網羅率が100%を超えて警告の意味が壊れる。
+ * 実データで 307,565 / 218,684 = 140.5% と出て「まだ揃っていません」と表示していた。
+ *
+ * **不足はシナリオ単位の差で出す。テンプレート名で突き合わせない。**
+ * MAでテンプレートが削除されると個票側の名称が「削除されたテンプレート」に化けるため、
+ * 取り込み済みでも名前が一致せず「丸ごと不足」と誤検知する
+ * （スタートガイドメルマガが 17,762通 取り込み済みなのに 19,458通 不足と出ていた）。
  */
 export function coverageAgainstAggregate(
   deliveries: DeliverySnapshot,
@@ -90,9 +98,10 @@ export function coverageAgainstAggregate(
 ) {
   const from = deliveries.from;
   const to = deliveries.to;
-  if (!from || !to) return { aggregateDeliveries: null, coverageRatio: null, missingScenarios: [] };
-  const haveTemplates = new Set(deliveries.events.map((event) => event.templateName));
-  const total = new Map<string, { deliveries: number; missingDeliveries: number }>();
+  if (!from || !to) {
+    return { aggregateDeliveries: null, coverageRatio: null, missingScenarios: [], scenariosNotInAggregate: [] };
+  }
+  const aggregated = new Map<string, number>();
   let aggregateDeliveries = 0;
   for (const row of aggregate) {
     const date = normalizeDate(row.deliveryDate);
@@ -100,19 +109,32 @@ export function coverageAgainstAggregate(
     if (!date || date < from || date > to) continue;
     const count = row.deliveryCount || 0;
     aggregateDeliveries += count;
-    const entry = total.get(row.scenarioName) ?? { deliveries: 0, missingDeliveries: 0 };
-    entry.deliveries += count;
-    if (!haveTemplates.has(row.templateName)) entry.missingDeliveries += count;
-    total.set(row.scenarioName, entry);
+    aggregated.set(row.scenarioName, (aggregated.get(row.scenarioName) ?? 0) + count);
   }
-  const missingScenarios = [...total]
-    .filter(([, entry]) => entry.missingDeliveries > 0)
-    .map(([scenarioName, entry]) => ({ scenarioName, ...entry }))
+  const own = new Map<string, number>();
+  const notInAggregate = new Map<string, number>();
+  for (const event of deliveries.events) {
+    const target = aggregated.has(event.scenarioName) ? own : notInAggregate;
+    target.set(event.scenarioName, (target.get(event.scenarioName) ?? 0) + 1);
+  }
+  const ownTotal = [...own.values()].reduce((total, value) => total + value, 0);
+  const missingScenarios = [...aggregated]
+    .map(([scenarioName, count]) => ({
+      scenarioName,
+      deliveries: count,
+      // 個票のほうが多いことがある（集計側の抽出条件が違う）。マイナスは不足にしない。
+      missingDeliveries: Math.max(0, count - (own.get(scenarioName) ?? 0)),
+    }))
+    .filter((entry) => entry.missingDeliveries > 0)
     .sort((a, b) => b.missingDeliveries - a.missingDeliveries);
   return {
     aggregateDeliveries,
-    coverageRatio: aggregateDeliveries > 0 ? deliveries.events.length / aggregateDeliveries : null,
+    coverageRatio: aggregateDeliveries > 0 ? ownTotal / aggregateDeliveries : null,
     missingScenarios,
+    // 集計タブに出てこないシナリオ。網羅率の分子から外した分を画面で説明できるようにする。
+    scenariosNotInAggregate: [...notInAggregate]
+      .map(([scenarioName, deliveries]) => ({ scenarioName, deliveries }))
+      .sort((a, b) => b.deliveries - a.deliveries),
   };
 }
 
@@ -434,6 +456,7 @@ export function analyzeOptoutMail(
       matchedOptoutCustomers: [...optoutDate.keys()].filter((code) => byCustomer.has(code)).length,
     },
     missingScenarios: metadata.coverage?.missingScenarios ?? [],
+    scenariosNotInAggregate: metadata.coverage?.scenariosNotInAggregate ?? [],
     scenarios: [...(metadata.scenarios ?? [])],
     blasts: [...(metadata.blasts ?? [])],
     sequence,

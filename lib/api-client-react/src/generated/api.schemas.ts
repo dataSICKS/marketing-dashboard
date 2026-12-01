@@ -9,6 +9,62 @@ export interface HealthStatus {
   status: string;
 }
 
+export type LinyScenarioFlowNodeRoute =
+  (typeof LinyScenarioFlowNodeRoute)[keyof typeof LinyScenarioFlowNodeRoute];
+
+export const LinyScenarioFlowNodeRoute = {
+  normal: "normal",
+  amagift: "amagift",
+} as const;
+
+export type LinyScenarioFlowNodeBranch =
+  (typeof LinyScenarioFlowNodeBranch)[keyof typeof LinyScenarioFlowNodeBranch];
+
+export const LinyScenarioFlowNodeBranch = {
+  all: "all",
+  q1: "q1",
+  q2: "q2",
+  q3: "q3",
+} as const;
+
+export interface LinyScenarioFlowNode {
+  id: string;
+  day: number;
+  route: LinyScenarioFlowNodeRoute;
+  branch: LinyScenarioFlowNodeBranch;
+  choice?: string | null;
+  label: string;
+  column: number;
+  /** Estimated: friends whose scenario started at least day days ago */
+  reached: number;
+  /** Friends not yet at this day; the number will still grow */
+  pending: number;
+  clicks: number;
+  clickFriends: number;
+  cv: number;
+  clickRate?: number | null;
+  cvr?: number | null;
+  cvrOnReach?: number | null;
+  identifiers: string[];
+  /** False means not measured, not zero */
+  measured: boolean;
+}
+
+export interface LinyScenarioCount {
+  name: string;
+  event: string;
+  count: number;
+}
+
+export interface LinyScenarioFlowResponse {
+  nodes: LinyScenarioFlowNode[];
+  normalDays: number[];
+  amagiftDays: number[];
+  scenarioCounts: LinyScenarioCount[];
+  notes: string[];
+  asOf: string;
+}
+
 export interface ErrorResponse {
   error: string;
 }
@@ -527,11 +583,16 @@ export interface OptoutBlastResponse {
   excessRate: number;
 }
 
+export interface ScenarioDeliveries {
+  scenarioName: string;
+  deliveries: number;
+}
+
 export interface OptoutMailMissingScenario {
   scenarioName: string;
   /** Deliveries the aggregate report counts for this scenario in the window */
   deliveries: number;
-  /** Of those, deliveries with no per-customer record; export this scenario again to close the gap */
+  /** The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer */
   missingDeliveries: number;
 }
 
@@ -618,6 +679,8 @@ export interface OptoutMailAnalysis {
   coverage: OptoutMailCoverage;
   /** Scenarios whose per-customer export is incomplete, largest gap first */
   missingScenarios: OptoutMailMissingScenario[];
+  /** Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100% */
+  scenariosNotInAggregate: ScenarioDeliveries[];
   /** Every scenario in the delivery history with the figures the one-off/step split is derived from */
   scenarios: MaScenarioSummary[];
   /** One-off blasts measured against the days around the send, since a blast reaches everyone at once and has no Nth-email position */

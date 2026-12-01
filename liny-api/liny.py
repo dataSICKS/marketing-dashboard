@@ -79,6 +79,17 @@ def upsert(table, rows, on_conflict, chunk=1000):
                  {"Prefer": "resolution=merge-duplicates,return=minimal"})
 
 
+def upsert_ignore(table, rows, on_conflict, chunk=1000):
+    """既にある行は一切触らない追記。履歴テーブル（liny_tag_event）用。
+
+    merge-duplicates と違い first_seen_at が上書きされないので、
+    初めて観測した日が永久に残る。
+    """
+    for index in range(0, len(rows), chunk):
+        _request("POST", f"{table}?on_conflict={on_conflict}", rows[index:index + chunk],
+                 {"Prefer": "resolution=ignore-duplicates,return=minimal"})
+
+
 def delete_all(table, where):
     _request("DELETE", f"{table}?{where}", None, {"Prefer": "return=minimal"})
 

@@ -721,6 +721,50 @@ export const GetLineDeliveriesResponse = zod.object({
 });
 
 /**
+ * @summary Diagnostic scenario flow with per-step reach, clicks, CV and CVR
+ */
+export const GetLinyScenarioFlowResponse = zod.object({
+  nodes: zod.array(
+    zod.object({
+      id: zod.string(),
+      day: zod.number(),
+      route: zod.enum(["normal", "amagift"]),
+      branch: zod.enum(["all", "q1", "q2", "q3"]),
+      choice: zod.string().nullish(),
+      label: zod.string(),
+      column: zod.number(),
+      reached: zod
+        .number()
+        .describe(
+          "Estimated: friends whose scenario started at least day days ago",
+        ),
+      pending: zod
+        .number()
+        .describe("Friends not yet at this day; the number will still grow"),
+      clicks: zod.number(),
+      clickFriends: zod.number(),
+      cv: zod.number(),
+      clickRate: zod.number().nullish(),
+      cvr: zod.number().nullish(),
+      cvrOnReach: zod.number().nullish(),
+      identifiers: zod.array(zod.string()),
+      measured: zod.boolean().describe("False means not measured, not zero"),
+    }),
+  ),
+  normalDays: zod.array(zod.number()),
+  amagiftDays: zod.array(zod.number()),
+  scenarioCounts: zod.array(
+    zod.object({
+      name: zod.string(),
+      event: zod.string(),
+      count: zod.number(),
+    }),
+  ),
+  notes: zod.array(zod.string()),
+  asOf: zod.string(),
+});
+
+/**
  * @summary Analyze opt-out timing by customer code across all-channel purchases and observed email history
  */
 export const getLtvOptoutAnalysisQueryPageDefault = 1;
@@ -969,12 +1013,22 @@ export const GetOptoutMailAnalysisResponse = zod.object({
         missingDeliveries: zod
           .number()
           .describe(
-            "Of those, deliveries with no per-customer record; export this scenario again to close the gap",
+            "The aggregate count minus the per-customer count for this scenario. Never below zero, because the aggregate sometimes counts fewer",
           ),
       }),
     )
     .describe(
       "Scenarios whose per-customer export is incomplete, largest gap first",
+    ),
+  scenariosNotInAggregate: zod
+    .array(
+      zod.object({
+        scenarioName: zod.string(),
+        deliveries: zod.number(),
+      }),
+    )
+    .describe(
+      "Scenarios the per-customer records hold but the aggregate report does not list. Excluded from the coverage ratio so it cannot exceed 100%",
     ),
   scenarios: zod
     .array(
