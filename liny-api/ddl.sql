@@ -111,3 +111,20 @@ create table if not exists liny_scenario_event (
 );
 create index if not exists liny_scenario_event_name_idx on liny_scenario_event (scenario_name, event, occurred_at);
 create index if not exists liny_scenario_event_friend_idx on liny_scenario_event (friend_id);
+
+-- 友だちの追加・ブロック（日時つき）。/messages の systemログから取る。
+--   `【フォローされました】` / `【ブロックされました】`
+-- **これまで「ブロック日時は取れない」としていたが、ログに残っていた。**
+-- is_blocked は現在の状態しか持たないので、コホート別の即ブロック率はこちらでしか出せない。
+-- ⚠️ `【フォローされました】` は created_at より1日あたり1〜6件少ない（流入経路の検知ログに
+--    振り替わる分があるため）。**新規数は created_at を正とし、こちらは使わない。**
+--    ブロックは friends との突合で97.9%一致しており、そのまま使える。
+create table if not exists liny_friend_event (
+  friend_id     bigint not null,
+  event         text not null,         -- follow / block
+  occurred_at   timestamptz not null,
+  first_seen_at timestamptz not null,
+  primary key (friend_id, event, occurred_at)
+);
+create index if not exists liny_friend_event_evt_idx on liny_friend_event (event, occurred_at);
+create index if not exists liny_friend_event_friend_idx on liny_friend_event (friend_id);

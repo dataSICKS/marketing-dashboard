@@ -7,7 +7,7 @@
 タグは**全件**対象にする。include_tags[] の上限100個を超えるぶんは複数パスに分けて
 友だちを取り直す（診断タグが増えても設計を変えずに済むようにするため）。
 """
-import argparse, datetime as dt, json, re, sys
+import argparse, collections, datetime as dt, json, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -88,6 +88,8 @@ SCENARIO_DONE = re.compile(r"^(.+?)を読了しました$", re.MULTILINE)
 # 予約配信だと `[シナリオ開始]予約されていた◯◯が開始されました` になり、
 # 接頭辞が名前に混ざって同じシナリオが2つに割れる。剥がす。
 SCENARIO_PREFIX = re.compile(r"^予約されていた")
+# 友だちの追加・ブロック。**ブロック日時はここにしか無い**（/friends は現在の is_blocked だけ）
+FRIEND_EVENTS = {"【フォローされました】": "follow", "【ブロックされました】": "block"}
 
 
 def scenario_name(raw):
@@ -144,7 +146,17 @@ def fetch_message_events(since):
             events[(friend_id, name, event, at)] = {
                 "friend_id": friend_id, "scenario_name": name, "event": event, "occurred_at": at}
     print(f"シナリオ {len(known)}本 / イベント {len(events):,}件", flush=True)
-    return list(unique.values()), list(events.values())
+
+    friend_events = {}
+    for friend_id, at, text in system:
+        for marker, name in FRIEND_EVENTS.items():
+            if marker in text:
+                friend_events[(friend_id, name, at)] = {
+                    "friend_id": friend_id, "event": name, "occurred_at": at}
+    counts = collections.Counter(v["event"] for v in friend_events.values())
+    print(f"友だちイベント 追加{counts['follow']:,} / ブロック{counts['block']:,}", flush=True)
+
+    return list(unique.values()), list(events.values()), list(friend_events.values())
 
 
 def main():
@@ -157,7 +169,7 @@ def main():
     folders, tags, friends = fetch()
     tp_folders, points, passes = fetch_touchpoints()
     since = args.messages_since or (dt.date.today() - dt.timedelta(days=30)).isoformat()
-    access, scenario_events = fetch_message_events(since)
+    access, scenario_events, friend_events = fetch_message_events(since)
     templates = liny.paginate("/templates", {"limit": 1000}, liny.token())
     try:
         tpl_folders = {x["id"]: x["name"] for x in liny.get("/template-folders", bearer=liny.token())["data"]}
@@ -185,6 +197,7 @@ def main():
     pass_rows = [row | {"first_seen_at": synced_at} for row in passes]
     access_rows = [row | {"first_seen_at": synced_at} for row in access]
     scenario_rows = [row | {"first_seen_at": synced_at} for row in scenario_events]
+    friend_event_rows = [row | {"first_seen_at": synced_at} for row in friend_events]
     template_rows = [{"template_id": t["id"], "name": t["name"], "type": t.get("type"),
                       "folder": tpl_folders.get(t.get("folder_id")), "synced_at": synced_at} for t in templates]
 
@@ -205,7 +218,7 @@ def main():
           f" / 履歴 {len(event_rows):,}{f'（付与日時なしを{no_attached:,}件除外）' if no_attached else ''}")
     print(f"流入経路 {len(point_rows):,} / 通過 {len(pass_rows):,}")
     print(f"テンプレート {len(template_rows):,} / URLアクセス {len(access_rows):,}"
-          f" / シナリオイベント {len(scenario_rows):,}")
+          f" / シナリオイベント {len(scenario_rows):,} / 友だちイベント {len(friend_event_rows):,}")
 
     if args.dry_run:
         print("--dry-run なのでSupabaseへは入れていません。")
@@ -227,6 +240,7 @@ def main():
     liny.upsert_ignore("liny_url_access", access_rows, "friend_id,accessed_at,url")
     liny.upsert_ignore("liny_scenario_event", scenario_rows,
                        "friend_id,scenario_name,event,occurred_at")
+    liny.upsert_ignore("liny_friend_event", friend_event_rows, "friend_id,event,occurred_at")
     print("Supabaseへ投入しました。")
 
 
