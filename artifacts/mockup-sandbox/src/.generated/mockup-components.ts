@@ -11,6 +11,7 @@ export const modules: ModuleMap = {
   "./components/mockups/liny-flow-redesign/Current.tsx": () => import("../components/mockups/liny-flow-redesign/Current.tsx"),
   "./components/mockups/liny-flow-redesign/FigmaMap.tsx": () => import("../components/mockups/liny-flow-redesign/FigmaMap.tsx"),
   "./components/mockups/liny-flow-redesign/FlowMapNumbers.tsx": () => import("../components/mockups/liny-flow-redesign/FlowMapNumbers.tsx"),
+  "./components/mockups/liny-flow-branches/BranchFlow.tsx": () => import("../components/mockups/liny-flow-branches/BranchFlow.tsx"),
   "./components/mockups/matrix-compare/VariantA.tsx": () => import("../components/mockups/matrix-compare/VariantA.tsx"),
   "./components/mockups/matrix-compare/VariantB.tsx": () => import("../components/mockups/matrix-compare/VariantB.tsx"),
   "./components/mockups/matrix-latest-segment/CurrentTable.tsx": () => import("../components/mockups/matrix-latest-segment/CurrentTable.tsx"),
