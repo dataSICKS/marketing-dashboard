@@ -34,7 +34,8 @@ export default function LinyFlowPage() {
     );
   }
 
-  const { nodes, normalDays, amagiftDays, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf } = query.data;
+  const { nodes, normalDays, amagiftDays, routeSummaries, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf } = query.data;
+  const summaryOf = (route: string) => routeSummaries.find((s) => s.route === route);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
   const measured = nodes.filter((n) => n.measured).length;
@@ -88,12 +89,14 @@ export default function LinyFlowPage() {
           days={normalDays}
           title="通常経路"
           subtitle="友だち追加 → 診断 → 結果で4分岐。Day2・7・20に診断回答による分岐がある"
+          summary={summaryOf("normal")}
         />
         <LinyFlowDiagram
           nodes={amagift}
           days={amagiftDays}
           title="アマギフQR経由"
           subtitle="アマギフ受取から入る。診断の分岐は無く、Day2・7・20は配信しない。全員向けの工程は通常経路とURLが共通"
+          summary={summaryOf("amagift")}
         />
       </div>
 

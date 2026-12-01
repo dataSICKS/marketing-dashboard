@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   FLOW_NODES, BRANCH_CHOICES, RESULT_TYPES, routeDays, flowMetrics,
-  SCENARIO_NORMAL, SCENARIO_AMAGIFT, deriveIdentifiers,
+  SCENARIO_NORMAL, SCENARIO_AMAGIFT, deriveIdentifiers, routeSummaries,
 } from "./liny-scenario-flow.ts";
 
 const start = (friendId, scenarioName, startedAt) => ({ friendId, scenarioName, startedAt });
@@ -239,4 +239,28 @@ test("知らない選択肢名は取りこぼさず unmatched に出す", () => 
     { identifier: "z", messagePack: "7d_q2_知らない選択肢_shindan" },
   ]);
   assert.deepEqual(unmatched, ["z"]);
+});
+
+test("経路ごとの開始人数と、診断に回答した人数を分けて出す", () => {
+  // 開始しただけで診断に答えていない人は、分岐のある工程の分母に入らない。
+  // 両方出さないと「なぜ工程の数を足しても開始人数に届かないのか」が分からない。
+  const starts = [
+    ...[1, 2, 3].map((i) => start(i, SCENARIO_NORMAL, "2026-11-24T00:00:00Z")),
+    ...[4, 5].map((i) => start(i, SCENARIO_AMAGIFT, "2026-11-24T00:00:00Z")),
+  ];
+  const choices = [{ friendId: 1, q1: "磨き残し対策" }, { friendId: 2, q1: "ラクに続ける歯磨き" }];
+  const [normal, amagift] = routeSummaries(starts, choices);
+  assert.equal(normal.started, 3);
+  assert.equal(normal.branched, 2);          // 3人目は未回答
+  assert.ok(Math.abs(normal.branchRate - 2 / 3) < 1e-9);
+  // アマギフ経路は診断に入らないので分岐の概念が無い
+  assert.equal(amagift.started, 2);
+  assert.equal(amagift.branched, 2);
+  assert.equal(amagift.branchRate, 1);
+});
+
+test("開始者が0なら回答率はnull", () => {
+  const [normal] = routeSummaries([], []);
+  assert.equal(normal.started, 0);
+  assert.equal(normal.branchRate, null);
 });

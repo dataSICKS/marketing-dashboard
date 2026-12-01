@@ -224,6 +224,16 @@ export interface FriendChoices {
 /** 工程 → ECforceの識別子。LINYに計測URLを登録したら埋める。空なら「未計測」。 */
 export type IdentifierMap = Readonly<Record<string, readonly string[]>>;
 
+export interface RouteSummary {
+  route: FlowRoute;
+  /** シナリオを開始した人数。工程の分母の上限 */
+  started: number;
+  /** うち診断の分岐が決まっている人数（Q1に回答済み）。アマギフ経路は分岐が無いので started と同じ */
+  branched: number;
+  /** branched / started。回答していない人は分岐のある工程の分母に入らない */
+  branchRate: number | null;
+}
+
 export interface FlowNodeMetrics extends FlowNode {
   /** ⚠️ 理論値。シナリオ開始からday日が経過し、分岐条件にも合う人数 */
   reached: number;
@@ -251,6 +261,38 @@ const DAY_MS = 86400000;
  * **`measured: false` の工程は「0件」ではなく「測れていない」。** 画面で区別すること。
  * 計測URLとして登録されていないURLはLINYのログに出ないため、クリックが実際にあっても0になる。
  */
+/**
+ * 経路ごとの開始人数と、診断に回答した人数。
+ *
+ * **分岐のある工程の分母は「回答した人」だけになる。** 開始しただけで診断に答えていない人は
+ * どの分岐にも入らないので、工程の数字を足しても開始人数には届かない。
+ * 画面に両方出さないと「なぜ減っているのか」が分からなくなる。
+ */
+export function routeSummaries(
+  starts: readonly ScenarioStart[],
+  choices: readonly FriendChoices[],
+): RouteSummary[] {
+  const answered = new Set(choices.filter((c) => c.q1).map((c) => c.friendId));
+  const byRoute: Record<FlowRoute, Set<number>> = { normal: new Set(), amagift: new Set() };
+  for (const start of starts) {
+    if (start.scenarioName === SCENARIO_NORMAL) byRoute.normal.add(start.friendId);
+    else if (start.scenarioName === SCENARIO_AMAGIFT) byRoute.amagift.add(start.friendId);
+  }
+  return (["normal", "amagift"] as const).map((route) => {
+    const members = byRoute[route];
+    // アマギフ経路は診断に入らないので分岐の概念が無い
+    const branched = route === "amagift"
+      ? members.size
+      : [...members].filter((id) => answered.has(id)).length;
+    return {
+      route,
+      started: members.size,
+      branched,
+      branchRate: members.size ? branched / members.size : null,
+    };
+  });
+}
+
 export function flowMetrics(options: {
   starts: readonly ScenarioStart[];
   choices: readonly FriendChoices[];

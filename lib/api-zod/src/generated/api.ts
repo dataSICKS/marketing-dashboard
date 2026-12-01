@@ -753,6 +753,14 @@ export const GetLinyScenarioFlowResponse = zod.object({
   ),
   normalDays: zod.array(zod.number()),
   amagiftDays: zod.array(zod.number()),
+  routeSummaries: zod.array(
+    zod.object({
+      route: zod.enum(["normal", "amagift"]),
+      started: zod.number().describe("Friends who started the scenario"),
+      branched: zod.number().describe("Of those"),
+      branchRate: zod.number().nullish(),
+    }),
+  ),
   scenarioCounts: zod.array(
     zod.object({
       name: zod.string(),

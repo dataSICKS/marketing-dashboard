@@ -8,11 +8,13 @@
 import type { LinyScenarioCount } from "./linyScenarioCount";
 import type { LinyScenarioFlowNode } from "./linyScenarioFlowNode";
 import type { LinyScenarioFlowResponseRichMenuItem } from "./linyScenarioFlowResponseRichMenuItem";
+import type { LinyScenarioFlowResponseRouteSummariesItem } from "./linyScenarioFlowResponseRouteSummariesItem";
 
 export interface LinyScenarioFlowResponse {
   nodes: LinyScenarioFlowNode[];
   normalDays: number[];
   amagiftDays: number[];
+  routeSummaries: LinyScenarioFlowResponseRouteSummariesItem[];
   scenarioCounts: LinyScenarioCount[];
   /** Rich-menu URLs; not a scenario delivery, shown separately */
   richMenu: LinyScenarioFlowResponseRichMenuItem[];

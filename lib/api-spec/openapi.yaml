@@ -1358,7 +1358,7 @@ components:
         count: { type: integer }
     LinyScenarioFlowResponse:
       type: object
-      required: [nodes, normalDays, amagiftDays, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
+      required: [nodes, normalDays, amagiftDays, routeSummaries, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
       properties:
         nodes:
           type: array
@@ -1369,6 +1369,16 @@ components:
         amagiftDays:
           type: array
           items: { type: integer }
+        routeSummaries:
+          type: array
+          items:
+            type: object
+            required: [route, started, branched]
+            properties:
+              route: { type: string, enum: [normal, amagift] }
+              started: { type: integer, description: Friends who started the scenario }
+              branched: { type: integer, description: Of those, how many answered the diagnostic }
+              branchRate: { type: number, nullable: true }
         scenarioCounts:
           type: array
           items: { $ref: "#/components/schemas/LinyScenarioCount" }

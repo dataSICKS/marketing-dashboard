@@ -101,22 +101,35 @@ function DayRow({ day, nodes }: { day: number; nodes: LinyScenarioFlowNode[] }) 
   );
 }
 
-export default function LinyFlowDiagram({ nodes, days, title, subtitle }: {
+export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary }: {
   nodes: LinyScenarioFlowNode[];
   days: number[];
   title: string;
   subtitle: string;
+  summary?: { started: number; branched: number; branchRate?: number | null };
 }) {
   const byDay = days.map((day) => ({ day, items: nodes.filter((n) => n.day === day) }));
-  const started = nodes.find((n) => n.day === days[0])?.reached ?? 0;
+  const gap = summary ? summary.started - summary.branched : 0;
   return (
     <section className="min-w-0 flex-1">
       <header className="mb-3">
         <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
         <p className="text-xs text-gray-500">{subtitle}</p>
-        <p className="mt-1 text-xs text-gray-400">
-          Day{days[0]} 到達 <span className="tabular-nums text-gray-700">{formatNumber(started)}</span> 人
-        </p>
+        {summary && (
+          <p className="mt-1 text-xs text-gray-500">
+            シナリオ開始 <span className="tabular-nums font-medium text-gray-900">{formatNumber(summary.started)}</span> 人
+            <span className="mx-1 text-gray-300">→</span>
+            診断に回答 <span className="tabular-nums font-medium text-gray-900">{formatNumber(summary.branched)}</span> 人
+            {summary.branchRate !== null && summary.branchRate !== undefined && (
+              <span className="ml-1 text-gray-400">（{(summary.branchRate * 100).toFixed(1)}%）</span>
+            )}
+            {gap > 0 && (
+              <span className="ml-2 text-[11px] text-amber-600">
+                未回答の{formatNumber(gap)}人は分岐のある工程の分母に入りません
+              </span>
+            )}
+          </p>
+        )}
       </header>
       {byDay.map(({ day, items }, index) => (
         <div key={day}>
