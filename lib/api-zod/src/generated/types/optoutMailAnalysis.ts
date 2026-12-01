@@ -11,6 +11,7 @@ import type { OptoutMailCoverage } from "./optoutMailCoverage";
 import type { OptoutMailFrequencyGroup } from "./optoutMailFrequencyGroup";
 import type { OptoutMailLtvCohort } from "./optoutMailLtvCohort";
 import type { OptoutMailMissingScenario } from "./optoutMailMissingScenario";
+import type { OptoutMailMonthCohort } from "./optoutMailMonthCohort";
 import type { OptoutMailNodeItem } from "./optoutMailNodeItem";
 import type { OptoutMailSequenceBucket } from "./optoutMailSequenceBucket";
 import type { OptoutMailSequenceNodes } from "./optoutMailSequenceNodes";
@@ -32,6 +33,8 @@ export interface OptoutMailAnalysis {
   lowVolumeNodes: number;
   nodesBySequence: OptoutMailSequenceNodes[];
   frequency: OptoutMailFrequencyGroup[];
+  /** Cohorts by the month of each customer's first delivery, with hazard by Nth email inside each cohort */
+  monthCohorts: OptoutMailMonthCohort[];
   ltvCohorts: OptoutMailLtvCohort[];
   notes: string[];
 }

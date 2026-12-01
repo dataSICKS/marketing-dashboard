@@ -255,3 +255,59 @@ test("集計側のほうが少ないシナリオを不足に数えない", () =>
   assert.deepEqual(coverage.missingScenarios, []);
   assert.equal(coverage.coverageRatio, 9 / 5);  // 比率は隠さず出す（分母の抽出条件が違う合図）
 });
+
+test("month cohorts split customers by the month of their first delivery", () => {
+  // 1月に配信が始まった2人と、2月に始まった1人。コホートは初回配信の月で決まる。
+  const result = run([
+    event("a", "2026-01-05"), event("a", "2026-01-20"), event("a", "2026-02-10"),
+    event("b", "2026-01-06"),
+    event("c", "2026-02-03"), event("c", "2026-02-18"),
+  ], [out("a", "2026-02-01"), out("c", "2026-03-01")]);
+  const months = result.monthCohorts.map((cohort) => cohort.cohortMonth);
+  assert.deepEqual(months, ["2026-01", "2026-02"]);
+
+  const january = result.monthCohorts[0];
+  assert.equal(january.customers, 2);
+  assert.equal(january.optouts, 1);
+  assert.equal(january.optoutRate, 0.5);
+  // a は解除推定日より前に2通受けているので「2通目の直後に解除」。
+  assert.equal(january.sequence.find((item) => item.sequence === 2).churned, 1);
+  assert.equal(january.sequence.find((item) => item.sequence === 2).reached, 1);
+  // b は解除していないが、1通目の母数には入る。
+  assert.equal(january.sequence.find((item) => item.sequence === 1).reached, 2);
+  assert.equal(january.sequence.find((item) => item.sequence === 1).churned, 0);
+  assert.equal(january.medianDaysToOptout, 27);
+
+  const february = result.monthCohorts[1];
+  assert.equal(february.customers, 1);
+  assert.equal(february.optouts, 1);
+  // a の2月の配信は1月コホートに属するので、2月の母数には入らない。
+  assert.equal(february.sequence.find((item) => item.sequence === 1).reached, 1);
+});
+
+test("a cohort's month totals match the overall cohort figures", () => {
+  // 月に割り振っても人が増減しないこと。分母がずれると率が全部狂う。
+  const result = run([
+    event("a", "2026-01-05"), event("b", "2026-02-06"), event("c", "2026-03-07"), event("d", "2026-03-08"),
+  ], [out("b", "2026-03-01"), out("d", "2026-04-01")]);
+  const customers = result.monthCohorts.reduce((sum, cohort) => sum + cohort.customers, 0);
+  const optouts = result.monthCohorts.reduce((sum, cohort) => sum + cohort.optouts, 0);
+  assert.equal(customers, result.coverage.cohortCustomers);
+  assert.equal(optouts, result.coverage.cohortOptouts);
+});
+
+test("an opt-out estimated on the first delivery day is counted but kept out of the sequence", () => {
+  // 同日は前後が分からない。人数には数え、通目には入れない。
+  const result = run([event("a", "2026-02-10"), event("b", "2026-02-11")], [out("a", "2026-02-10")]);
+  const february = result.monthCohorts[0];
+  assert.equal(february.optouts, 1);
+  assert.equal(february.sameDayOptouts, 1);
+  assert.equal(february.sequence.find((item) => item.sequence === 1).churned, 0);
+  assert.equal(february.medianDaysToOptout, 0);
+});
+
+test("observedDays measures from the end of the cohort month to the analysis date", () => {
+  const result = run([event("a", "2026-10-05")], [], [], { today: "2026-11-23" });
+  // 2026-10-31 から 2026-11-23 までで23日。未成熟かどうかを画面で判断するのに使う。
+  assert.equal(result.monthCohorts[0].observedDays, 23);
+});

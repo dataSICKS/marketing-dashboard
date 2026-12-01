@@ -1931,6 +1931,41 @@ components:
         hazard: { type: number, description: churned divided by reached }
         cumulativeShare: { type: number, description: Share of the whole cohort that has opted out by this point }
 
+    OptoutMailMonthCohort:
+      type: object
+      required: [cohortMonth, customers, optouts, optoutRate, sameDayOptouts, noHistoryOptouts, medianDaysToOptout, observedDays, sequence]
+      properties:
+        cohortMonth:
+          type: string
+          description: Month of the customer's first delivery in the selected scope, YYYY-MM
+        customers:
+          type: integer
+          description: Customers whose first delivery falls in this month; the denominator
+        optouts:
+          type: integer
+          description: Customers in the cohort who later opted out, same-day cases included
+        optoutRate:
+          type: number
+          description: optouts divided by customers. Not comparable across months because newer cohorts have had less time
+        sameDayOptouts:
+          type: integer
+          description: Opt-outs estimated on the very day of the first delivery, so no Nth-email position can be assigned
+        noHistoryOptouts:
+          type: integer
+          description: Opt-outs estimated before the first delivery in the records; counted but left out of the sequence
+        medianDaysToOptout:
+          type: integer
+          nullable: true
+          description: Median days from the first delivery to the estimated opt-out date
+        observedDays:
+          type: integer
+          description: Days from the end of the cohort month to the analysis date, for judging how mature the cohort is
+        sequence:
+          type: array
+          description: Hazard by Nth email within this cohort only
+          items:
+            $ref: "#/components/schemas/OptoutMailSequenceBucket"
+
     OptoutMailNodeItem:
       type: object
       required: [label, templateName, nodeId, scenarioName, events, customers, churned, hazard, medianSequence]
@@ -1994,7 +2029,7 @@ components:
 
     OptoutMailAnalysis:
       type: object
-      required: [coverage, missingScenarios, scenariosNotInAggregate, scenarios, blasts, sequence, nodes, lowVolumeNodes, nodesBySequence, frequency, ltvCohorts, notes]
+      required: [coverage, missingScenarios, scenariosNotInAggregate, scenarios, blasts, sequence, nodes, lowVolumeNodes, nodesBySequence, frequency, monthCohorts, ltvCohorts, notes]
       properties:
         coverage:
           $ref: "#/components/schemas/OptoutMailCoverage"
@@ -2037,6 +2072,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OptoutMailFrequencyGroup"
+        monthCohorts:
+          type: array
+          description: Cohorts by the month of each customer's first delivery, with hazard by Nth email inside each cohort
+          items:
+            $ref: "#/components/schemas/OptoutMailMonthCohort"
         ltvCohorts:
           type: array
           items:

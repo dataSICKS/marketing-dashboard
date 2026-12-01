@@ -7,6 +7,7 @@ import type {
   OptoutBlastResponse, MaScenarioSummary,
 } from "@workspace/api-client-react";
 import { AlertTriangle, Info } from "lucide-react";
+import { OptoutMonthCohorts } from "./OptoutMonthCohorts";
 import { formatNumber } from "@/lib/format";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
@@ -505,6 +506,9 @@ export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
     <>
       <CoverageNotice data={data} />
       <MatchNotice data={data} />
+      {/* 初回配信月で束ねたコホート。全期間をまとめた SequenceHazard の分解版なので、
+          範囲の開示のすぐ後・全期間の通目の前に置く。 */}
+      <OptoutMonthCohorts data={data} />
       <ScenarioList data={data} />
       <BlastResponses data={data} />
       <SequenceHazard data={data} />

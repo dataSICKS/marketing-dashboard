@@ -1209,6 +1209,83 @@ export const GetOptoutMailAnalysisResponse = zod.object({
       ),
     }),
   ),
+  monthCohorts: zod
+    .array(
+      zod.object({
+        cohortMonth: zod
+          .string()
+          .describe(
+            "Month of the customer's first delivery in the selected scope, YYYY-MM",
+          ),
+        customers: zod
+          .number()
+          .describe(
+            "Customers whose first delivery falls in this month; the denominator",
+          ),
+        optouts: zod
+          .number()
+          .describe(
+            "Customers in the cohort who later opted out, same-day cases included",
+          ),
+        optoutRate: zod
+          .number()
+          .describe(
+            "optouts divided by customers. Not comparable across months because newer cohorts have had less time",
+          ),
+        sameDayOptouts: zod
+          .number()
+          .describe(
+            "Opt-outs estimated on the very day of the first delivery, so no Nth-email position can be assigned",
+          ),
+        noHistoryOptouts: zod
+          .number()
+          .describe(
+            "Opt-outs estimated before the first delivery in the records; counted but left out of the sequence",
+          ),
+        medianDaysToOptout: zod
+          .number()
+          .nullable()
+          .describe(
+            "Median days from the first delivery to the estimated opt-out date",
+          ),
+        observedDays: zod
+          .number()
+          .describe(
+            "Days from the end of the cohort month to the analysis date, for judging how mature the cohort is",
+          ),
+        sequence: zod
+          .array(
+            zod.object({
+              sequence: zod
+                .number()
+                .min(1)
+                .describe(
+                  "Nth completed email counted strictly before the estimated opt-out date",
+                ),
+              reached: zod
+                .number()
+                .describe(
+                  "Cohort customers who received at least this many emails; the denominator",
+                ),
+              churned: zod
+                .number()
+                .describe(
+                  "Customers whose last email before opting out was this one",
+                ),
+              hazard: zod.number().describe("churned divided by reached"),
+              cumulativeShare: zod
+                .number()
+                .describe(
+                  "Share of the whole cohort that has opted out by this point",
+                ),
+            }),
+          )
+          .describe("Hazard by Nth email within this cohort only"),
+      }),
+    )
+    .describe(
+      "Cohorts by the month of each customer's first delivery, with hazard by Nth email inside each cohort",
+    ),
   ltvCohorts: zod.array(
     zod.object({
       cohortMonth: zod

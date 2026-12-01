@@ -153,6 +153,7 @@ export * from "./optoutMailFrequencyBucketBucket";
 export * from "./optoutMailFrequencyGroup";
 export * from "./optoutMailLtvCohort";
 export * from "./optoutMailMissingScenario";
+export * from "./optoutMailMonthCohort";
 export * from "./optoutMailNodeItem";
 export * from "./optoutMailSequenceBucket";
 export * from "./optoutMailSequenceNodes";

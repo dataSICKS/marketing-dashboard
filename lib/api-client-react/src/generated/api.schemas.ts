@@ -639,6 +639,27 @@ export interface OptoutMailSequenceBucket {
   cumulativeShare: number;
 }
 
+export interface OptoutMailMonthCohort {
+  /** Month of the customer's first delivery in the selected scope, YYYY-MM */
+  cohortMonth: string;
+  /** Customers whose first delivery falls in this month; the denominator */
+  customers: number;
+  /** Customers in the cohort who later opted out, same-day cases included */
+  optouts: number;
+  /** optouts divided by customers. Not comparable across months because newer cohorts have had less time */
+  optoutRate: number;
+  /** Opt-outs estimated on the very day of the first delivery, so no Nth-email position can be assigned */
+  sameDayOptouts: number;
+  /** Opt-outs estimated before the first delivery in the records; counted but left out of the sequence */
+  noHistoryOptouts: number;
+  /** Median days from the first delivery to the estimated opt-out date */
+  medianDaysToOptout: number | null;
+  /** Days from the end of the cohort month to the analysis date, for judging how mature the cohort is */
+  observedDays: number;
+  /** Hazard by Nth email within this cohort only */
+  sequence: OptoutMailSequenceBucket[];
+}
+
 export interface OptoutMailNodeItem {
   /** Display name; falls back to scenario plus node when the template was deleted in MA */
   label: string;
@@ -718,6 +739,8 @@ export interface OptoutMailAnalysis {
   lowVolumeNodes: number;
   nodesBySequence: OptoutMailSequenceNodes[];
   frequency: OptoutMailFrequencyGroup[];
+  /** Cohorts by the month of each customer's first delivery, with hazard by Nth email inside each cohort */
+  monthCohorts: OptoutMailMonthCohort[];
   ltvCohorts: OptoutMailLtvCohort[];
   notes: string[];
 }

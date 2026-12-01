@@ -4,6 +4,7 @@ import type {
   OptoutMailNodeItem,
   OptoutMailSequenceBucket,
   OptoutMailLtvCohort,
+  OptoutMailMonthCohort,
 } from "@workspace/api-zod";
 import type { DeliverySnapshot, DeliveryEvent } from "./ma-deliveries-supabase.js";
 import type { ScenarioSummary, BlastResponse, ScenarioKind } from "./ma-scenario-kind.js";
@@ -260,6 +261,62 @@ function ltvCohorts(
     });
 }
 
+/**
+ * 初回配信月ごとのコホート。
+ *
+ * **なぜ月で切るか** … 「何通目で解除されやすいか」を全期間まとめて出すと、配信が始まった
+ * 時期の違いが混ざる。送っているシナリオも頻度も時期で変わっているため、同じ月に配信が
+ * 始まった顧客だけで並べないとテンプレートの差を読めない。
+ *
+ * **比較の限界** … 新しい月のコホートは解除する時間がまだ短いので、解除率は必ず低く出る。
+ * `observedDays`（その月の末日から基準日までの日数）を併せて返し、画面で未成熟を示す。
+ */
+interface MonthAccumulator {
+  customers: number;
+  optouts: number;
+  sameDayOptouts: number;
+  noHistoryOptouts: number;
+  days: number[];
+  reached: Map<number, number>;
+  churned: Map<number, number>;
+}
+
+const newMonthAccumulator = (): MonthAccumulator => ({
+  customers: 0, optouts: 0, sameDayOptouts: 0, noHistoryOptouts: 0,
+  days: [], reached: new Map(), churned: new Map(),
+});
+
+function monthCohortsOf(acc: Map<string, MonthAccumulator>, today: string): OptoutMailMonthCohort[] {
+  return [...acc]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([cohortMonth, entry]) => {
+      let cumulative = 0;
+      const sequence = [...entry.reached.keys()]
+        .sort((a, b) => a - b)
+        .map((position) => {
+          const reached = entry.reached.get(position) ?? 0;
+          const churned = entry.churned.get(position) ?? 0;
+          cumulative += churned;
+          return {
+            sequence: position, reached, churned,
+            hazard: rate(churned, reached),
+            cumulativeShare: rate(cumulative, entry.customers),
+          };
+        });
+      return {
+        cohortMonth,
+        customers: entry.customers,
+        optouts: entry.optouts,
+        optoutRate: rate(entry.optouts, entry.customers),
+        sameDayOptouts: entry.sameDayOptouts,
+        noHistoryOptouts: entry.noHistoryOptouts,
+        medianDaysToOptout: entry.days.length ? median(entry.days) : null,
+        observedDays: dayDiff(monthEnd(cohortMonth), today),
+        sequence,
+      };
+    });
+}
+
 export function analyzeOptoutMail(
   deliveries: DeliverySnapshot,
   optouts: readonly OptoutRow[],
@@ -313,6 +370,7 @@ export function analyzeOptoutMail(
   const nodes = new Map<string, NodeAccumulator>();
   const nodesBySequenceAcc = new Map<number, Map<string, NodeAccumulator>>();
   const frequencyAcc = new Map<number, Map<string, { events: number; churned: number }>>();
+  const monthAcc = new Map<string, MonthAccumulator>();
   let cohortCustomers = 0;
   let cohortOptouts = 0;
   let excludedEarlyCustomers = 0;
@@ -332,17 +390,29 @@ export function analyzeOptoutMail(
     // 解除日当日と以降の配信は「解除前に届いた」とは言えないので、母数から外す。
     const atRisk = optedOutAt ? list.filter((event) => event.date < optedOutAt) : list;
 
+    // 初回配信月で束ねる。配信が始まった時期の違いを混ぜないための軸。
+    const cohortMonth = list[0].date.slice(0, 7);
+    const month = monthAcc.get(cohortMonth) ?? newMonthAccumulator();
+    month.customers++;
+    monthAcc.set(cohortMonth, month);
+
     for (let index = 1; index <= atRisk.length; index++) {
       sequenceReached.set(index, (sequenceReached.get(index) ?? 0) + 1);
+      month.reached.set(index, (month.reached.get(index) ?? 0) + 1);
     }
     if (optedOutAt) {
       cohortOptouts++;
+      month.optouts++;
+      month.days.push(dayDiff(list[0].date, optedOutAt));
       if (atRisk.length > 0) {
         sequenceChurned.set(atRisk.length, (sequenceChurned.get(atRisk.length) ?? 0) + 1);
+        month.churned.set(atRisk.length, (month.churned.get(atRisk.length) ?? 0) + 1);
       } else if (list.some((event) => event.date === optedOutAt)) {
         undecidableSameDay++;
+        month.sameDayOptouts++;
       } else {
         undecidableNoHistory++;
+        month.noHistoryOptouts++;
       }
     }
 
@@ -428,6 +498,7 @@ export function analyzeOptoutMail(
     "頻度は同じ通目の中だけで比べています。通目をまたいで比べると、密に受け取り続けている顧客＝まだ解除していない顧客に偏るため、送るほど解除が減るという逆向きの結論が出ます。",
     "オプトアウトの出所はECforce会員の購読フラグの変化です。メルマガのリンクから解除した人だけでなく、マイページやCS対応で切った人も含みます。メール起因だけを切り出した値ではありません。",
     "LTVの比較は顧客単位で、複数定期がある顧客は最も早い初回購入月の定期に寄せています。解除者のLTVが低いとしても、配信を止めたから下がったのか、解約したついでに配信も止めたのかは、このデータでは区別できません。",
+    "初回配信月のコホートは、同じ月に配信が始まった顧客だけを並べたものです。新しい月は解除するまでの時間がまだ短いため解除率が必ず低く出ます。月をまたいだ解除率の比較はできません。通目ごとの率なら、到達人数が十分な範囲で比べられます。",
     "MAの保持期間は約13ヶ月で、取得できている配信履歴はそれ以降に限られます。顧客の生涯での累計通数ではありません。",
     "MAのCSVはシナリオ1本ずつ手で書き出すため、書き出していないシナリオの配信は個票に存在しません。網羅率が100%でない間は、「何通目」は取得できている配信の中での順番であり、実際にはそれより前に別のシナリオのメールが届いている可能性があります。",
   ];
@@ -478,6 +549,7 @@ export function analyzeOptoutMail(
         })
         .filter((item) => item.events > 0),
     })),
+    monthCohorts: monthCohortsOf(monthAcc, today),
     ltvCohorts: ltvCohorts(purchases, new Set(optoutDate.keys()), today),
     notes,
   };
