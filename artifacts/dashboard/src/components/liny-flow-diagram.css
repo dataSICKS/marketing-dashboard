@@ -42,18 +42,18 @@
 .lf-node { width: 100%; display: flex; flex-direction: column; align-items: stretch; text-align: left; padding: 12px; background: white; border: 1px solid #ebebeb; border-radius: 8px; cursor: pointer; transition: border-color .16s, box-shadow .16s, transform .16s; }
 .lf-node:hover { border-color: #fbbf24; transform: translateY(-1px); box-shadow: 0 3px 9px #1a1a1a0a; }
 .lf-node.selected, .lf-node:focus-visible { border-color: #d97706; outline: 2px solid #fef3c7; }
-.lf-node-title { font-size: 13px; line-height: 1.6; min-height: 42px; margin-top: 5px; overflow-wrap: anywhere; }
-.lf-choice { color: #6b7280; font-size: 11px; min-height: 34px; }
-.lf-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 9px; background: #fef3c7; border-radius: 6px; margin-top: 10px; }
-.lf-count > strong { font-size: 30px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.lf-node-title { font-size: 13px; line-height: 1.5; margin-top: 4px; overflow-wrap: anywhere; }
+.lf-choice { color: #6b7280; font-size: 11px; margin-top: 3px; line-height: 1.5; }
+.lf-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 7px 9px; background: #fef3c7; border-radius: 6px; margin-top: 8px; }
+.lf-count > strong { font-size: 26px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .lf-count > span { font-size: 11px; }
 .lf-count small { color: #6b7280; font-size: 10px; margin-left: auto; }
-.lf-status { font-size: 10px; color: #6b7280; padding: 8px 0; }
-.lf-node-bottom { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid #ebebeb; }
-.lf-result { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 8px; border-radius: 5px; background: #f9fafb; }
-.lf-result > span { color: #4b5563; font-size: 12px; font-weight: 500; flex-shrink: 0; }
-.lf-result > b { color: #1a1a1a; font-size: 22px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
-.lf-shared, .lf-unmeasured { font-size: 11px; color: #92400e; margin-top: 8px; line-height: 1.6; }
+.lf-status { font-size: 10px; color: #6b7280; padding: 6px 0; }
+.lf-node-bottom { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 4px; padding-top: 7px; border-top: 1px solid #ebebeb; }
+.lf-result { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 5px; background: #f9fafb; }
+.lf-result > span { color: #4b5563; font-size: 11px; font-weight: 500; }
+.lf-result > b { max-width: 100%; color: #1a1a1a; font-size: 20px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: center; }
+.lf-shared, .lf-unmeasured { font-size: 11px; color: #92400e; margin-top: 5px; line-height: 1.5; }
 .lf-lane-link { display: flex; justify-content: center; align-items: center; gap: 6px; height: 34px; color: #b45309; font-size: 10px; }
 .lf-lane-tail { width: 1px; background: #fbbf24; min-height: 22px; flex: 1; margin: 0 auto; }
 .lf-merge-lines { width: 75%; height: 25px; border-top: 1px solid #fbbf24; position: relative; margin: 0 auto; }
