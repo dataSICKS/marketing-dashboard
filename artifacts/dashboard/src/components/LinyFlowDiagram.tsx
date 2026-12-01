@@ -19,8 +19,11 @@ function NodeCard({ node, selected, onSelect, shared }: {
       <span className="lf-count"><strong>{formatNumber(node.reached)}</strong><span>人</span><small>推定配信対象</small></span>
       <span className="lf-status">理論値 · {node.pending > 0 ? `対象日未到来 ${formatNumber(node.pending)}人` : "対象日経過"}</span>
       <span className="lf-node-bottom">
-        {node.measured ? <><span>クリック <b>{formatNumber(node.clicks)}</b></span><span>CV <b>{formatNumber(node.cv)}</b></span><span>CVR <b>{pct(node.cvr)}</b></span></> : <span>クリック・CV：未計測（0件ではありません）</span>}
+        <span className="lf-result"><span>クリック</span><b>{node.measured ? formatNumber(node.clicks) : "—"}</b></span>
+        <span className="lf-result"><span>CV</span><b>{node.measured ? formatNumber(node.cv) : "—"}</b></span>
+        <span className="lf-result"><span>CVR</span><b>{node.measured ? pct(node.cvr) : "—"}</b></span>
       </span>
+      {!node.measured && <span className="lf-unmeasured">未計測（0件ではありません）</span>}
       {shared && node.measured && <span className="lf-shared">クリック・CVは2経路合算</span>}
     </button>
   );

@@ -49,9 +49,11 @@
 .lf-count > span { font-size: 11px; }
 .lf-count small { color: #6b7280; font-size: 10px; margin-left: auto; }
 .lf-status { font-size: 10px; color: #6b7280; padding: 8px 0; }
-.lf-node-bottom { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid #ebebeb; font-size: 10px; color: #6b7280; }
-.lf-node-bottom b { color: #374151; font-variant-numeric: tabular-nums; }
-.lf-shared { font-size: 10px; color: #92400e; margin-top: 5px; }
+.lf-node-bottom { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid #ebebeb; }
+.lf-result { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 5px 8px; border-radius: 5px; background: #f9fafb; }
+.lf-result > span { color: #4b5563; font-size: 12px; font-weight: 500; flex-shrink: 0; }
+.lf-result > b { color: #1a1a1a; font-size: 22px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.lf-shared, .lf-unmeasured { font-size: 11px; color: #92400e; margin-top: 8px; line-height: 1.6; }
 .lf-lane-link { display: flex; justify-content: center; align-items: center; gap: 6px; height: 34px; color: #b45309; font-size: 10px; }
 .lf-lane-tail { width: 1px; background: #fbbf24; min-height: 22px; flex: 1; margin: 0 auto; }
 .lf-merge-lines { width: 75%; height: 25px; border-top: 1px solid #fbbf24; position: relative; margin: 0 auto; }
