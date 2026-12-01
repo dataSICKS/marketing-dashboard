@@ -357,3 +357,30 @@ export function branchCvr(
     return { branchTagId, holders, converted, cvr: holders ? converted / holders : null };
   });
 }
+
+/**
+ * 流入経路（touchpoint）の通過を、上の関数がそのまま使える形に直す。
+ *
+ * **CVを測るならタグより流入経路のほうが向いている。**
+ *   - LINY側が元から追記型のイベントログで返す（同じ友だちの複数回通過が別の行で来る）。
+ *     タグは (友だち, タグ) ごとに最新の `attached_at` しか返らない
+ *   - `query_params` を持つので、サンクスページに置けば注文IDや金額も載る
+ *   - **友だち追加後にも通過できる**（2026-12-01実測・`SICKS検証用` は同日率0%・中央値24.9日後）
+ *
+ * `tagId` の位置に `touchpointId` が入るだけなので、`tagProfile` `lagDistribution`
+ * `cohortCvr` `pivotCvr` `branchCvr` はそのまま通る。
+ */
+export interface TouchpointPassRow {
+  friendId: number;
+  touchpointId: number;
+  /** 通過時刻。LINYは**JST（+09:00）で返す**（`/friends` の created_at と違う） */
+  passedAt: string;
+}
+
+export function fromTouchpointPasses(passes: readonly TouchpointPassRow[]): TagEventRow[] {
+  return passes.map((pass) => ({
+    friendId: pass.friendId,
+    tagId: pass.touchpointId,
+    attachedAt: pass.passedAt,
+  }));
+}

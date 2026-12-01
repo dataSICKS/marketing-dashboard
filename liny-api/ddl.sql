@@ -45,3 +45,27 @@ create table if not exists liny_tag_event (
 );
 create index if not exists liny_tag_event_tag_idx on liny_tag_event (tag_id, attached_at);
 create index if not exists liny_tag_event_friend_idx on liny_tag_event (friend_id);
+
+-- 流入経路（touchpoint）。タグより CV 計測に向いている。
+--   - **元から追記型のイベントログ**。同じ友だちの複数回通過がそれぞれ別の行で返る
+--     （タグは (友だち, タグ) ごとに最新の attached_at しか返さない）
+--   - `query_params` を記録するので、サンクスページに置けば注文IDや金額も載せられる
+--   - **友だち追加後にも通過できる**ことを実測で確認（SICKS検証用は同日率0%・中央値24.9日後）
+-- passed_at は **JSTで返ってくる**（/friends の created_at と違う）。timestamptzなので保存は問題ない。
+create table if not exists liny_touchpoint (
+  touchpoint_id bigint primary key,
+  name          text not null,
+  folder        text,
+  synced_at     timestamptz not null
+);
+
+create table if not exists liny_touchpoint_pass (
+  friend_id     bigint not null,
+  touchpoint_id bigint not null,
+  passed_at     timestamptz not null,
+  query_params  jsonb,
+  first_seen_at timestamptz not null,
+  primary key (friend_id, touchpoint_id, passed_at)
+);
+create index if not exists liny_touchpoint_pass_tp_idx on liny_touchpoint_pass (touchpoint_id, passed_at);
+create index if not exists liny_touchpoint_pass_friend_idx on liny_touchpoint_pass (friend_id);

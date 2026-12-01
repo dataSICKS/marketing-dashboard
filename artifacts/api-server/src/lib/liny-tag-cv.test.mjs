@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   jstDate, jstMonth, firstAttachment, lagDays, tagProfile, lagDistribution,
-  cohortCvr, pivotCvr, branchCvr,
+  cohortCvr, pivotCvr, branchCvr, fromTouchpointPasses,
 } from "./liny-tag-cv.ts";
 
 const CV = 10767081;      // 購入完了
@@ -202,4 +202,28 @@ test("分岐別CV率に窓を付けられる", () => {
   const events = [attach(1, BRANCH, "2026-01-01T00:00:00Z"), attach(1, CV, "2026-03-01T00:00:00Z")];
   assert.equal(branchCvr(friends, events, { cvTagId: CV, branchTagIds: [BRANCH], windowDays: 30 })[0].converted, 0);
   assert.equal(branchCvr(friends, events, { cvTagId: CV, branchTagIds: [BRANCH] })[0].converted, 1);
+});
+
+test("流入経路の通過をそのまま既存の計算に通せる", () => {
+  // CVはタグより流入経路で測るほうが向いている（複数回通過が別の行で来る・query_paramsがある）
+  const passes = [
+    { friendId: 1, touchpointId: 2568739, passedAt: "2026-11-02T10:41:50+09:00" },
+    { friendId: 2, touchpointId: 2568739, passedAt: "2026-10-31T11:45:31+09:00" },
+    { friendId: 2, touchpointId: 2568739, passedAt: "2026-10-31T12:29:55+09:00" },
+  ];
+  const events = fromTouchpointPasses(passes);
+  assert.equal(events.length, 3);
+  assert.equal(events[0].tagId, 2568739);
+
+  // 複数回通過しても初回だけを使う
+  const first = firstAttachment(events);
+  assert.equal(first.size, 2);
+  assert.equal(first.get("2:2568739"), "2026-10-31T11:45:31+09:00");
+
+  // JSTで返るタイムゾーン付きの値でも日数が正しく出る
+  const friends = [{ friendId: 1, createdAt: "2026-10-08T01:41:50Z" }];
+  const profile = tagProfile(friends, events, 2568739);
+  assert.equal(profile.holders, 1);
+  assert.equal(profile.medianLagDays, 25);
+  assert.equal(profile.kind, "event");
 });

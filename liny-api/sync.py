@@ -53,12 +53,37 @@ def fetch():
     return folders, tags, list(merged.values())
 
 
+def fetch_touchpoints():
+    """流入経路と、その通過（友だち単位・時刻つき）。
+
+    **これはタグより CV 計測に向いている。** 複数回の通過がそれぞれ別の行で返る
+    （2026-12-01実測: SICKS検証用は18行でユニーク2人。1人が44分で17回通過していた）。
+    友だち追加後にも通過できるので、サンクスページに置けば人単位のCVになる。
+    """
+    bearer = liny.token()
+    folders = {f["id"]: f["name"] for f in liny.get("/touchpoint-folders", None, bearer)["data"]}
+    points = liny.get("/touchpoints", {"limit": 1000}, bearer)["data"]
+    print(f"流入経路 {len(points)}件 / フォルダ {len(folders)}件", flush=True)
+
+    passes = []
+    for point in points:
+        rows = liny.paginate(f"/touchpoints/{point['id']}/friends", {"limit": 1000}, bearer, cap=60)
+        for row in rows:
+            if not row.get("passed_at"):
+                continue
+            passes.append({"friend_id": row["id"], "touchpoint_id": point["id"],
+                           "passed_at": row["passed_at"], "query_params": row.get("query_params")})
+        print(f"  {point['name'][:24]:26} {len(rows):>7,}件", flush=True)
+    return folders, points, passes
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true", help="Supabaseへ入れずout/に保存するだけ")
     args = parser.parse_args()
 
     folders, tags, friends = fetch()
+    tp_folders, points, passes = fetch_touchpoints()
     synced_at = dt.datetime.now(dt.timezone.utc).isoformat()
 
     tag_rows = [{"tag_id": t["id"], "name": t["name"],
@@ -76,6 +101,10 @@ def main():
                 event_rows.append({"friend_id": f["friend_id"], "tag_id": tag_id,
                                    "attached_at": attached_at, "first_seen_at": synced_at})
 
+    point_rows = [{"touchpoint_id": p["id"], "name": p["name"],
+                   "folder": tp_folders.get(p.get("folder_id")), "synced_at": synced_at} for p in points]
+    pass_rows = [row | {"first_seen_at": synced_at} for row in passes]
+
     liny.OUT.mkdir(exist_ok=True)
     (liny.OUT / "tags.json").write_text(json.dumps(tags, ensure_ascii=False))
     (liny.OUT / "tag_folders.json").write_text(json.dumps({str(k): v for k, v in folders.items()}, ensure_ascii=False))
@@ -83,11 +112,15 @@ def main():
         [{k: v for k, v in f.items() if k != "tags"} | {"tags": [[i, a] for i, a in f["tags"].items()]}
          for f in friends], ensure_ascii=False))
 
+    (liny.OUT / "touchpoints.json").write_text(json.dumps(points, ensure_ascii=False))
+    (liny.OUT / "touchpoint_passes.json").write_text(json.dumps(passes, ensure_ascii=False))
+
     dropped = len(friends) - len(friend_rows)
     no_attached = len(link_rows) - len(event_rows)
     print(f"\nタグ {len(tag_rows):,} / 友だち {len(friend_rows):,}"
           f"{f'（追加日時なしを{dropped}件除外）' if dropped else ''} / 紐づけ {len(link_rows):,}"
           f" / 履歴 {len(event_rows):,}{f'（付与日時なしを{no_attached:,}件除外）' if no_attached else ''}")
+    print(f"流入経路 {len(point_rows):,} / 通過 {len(pass_rows):,}")
 
     if args.dry_run:
         print("--dry-run なのでSupabaseへは入れていません。")
@@ -101,6 +134,9 @@ def main():
     # 履歴は追記のみ。既にある (friend_id, tag_id, attached_at) は触らないので
     # LINY側で上書き・取り外し・友だち削除が起きても過去の付与日時が残る。
     liny.upsert_ignore("liny_tag_event", event_rows, "friend_id,tag_id,attached_at")
+    liny.upsert("liny_touchpoint", point_rows, "touchpoint_id")
+    # 通過も追記のみ。同じ秒に2回通過した分は取りこぼすが、重複として落ちるほうが都合がよい。
+    liny.upsert_ignore("liny_touchpoint_pass", pass_rows, "friend_id,touchpoint_id,passed_at")
     print("Supabaseへ投入しました。")
 
 
