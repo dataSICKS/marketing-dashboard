@@ -499,6 +499,27 @@ export function ScenarioList({ data }: { data: OptoutMailAnalysis }) {
   );
 }
 
+/* ──────────── この集計の前提（これまで画面に出ていなかった） ──────────── */
+
+/**
+ * `notes` はサーバ側が条件に応じて組み立てている読み方の前提。
+ * 画面のどこにも出ていなかったため、率だけが独り歩きしていた。
+ * 常に開いておくと縦に長くなるので折りたたみにし、件数は閉じていても見えるようにする。
+ */
+export function AnalysisNotes({ data }: { data: OptoutMailAnalysis }) {
+  if (!data.notes.length) return null;
+  return (
+    <details className="bg-white rounded-xl px-4 md:px-6 py-3" style={CARD} data-testid="card-analysis-notes">
+      <summary className="cursor-pointer text-sm font-bold text-gray-900">
+        この集計の前提と読み方（{formatNumber(data.notes.length)}件）
+      </summary>
+      <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-5 text-gray-500" data-testid="list-mail-notes">
+        {data.notes.map((note, index) => <li key={index} className="break-words">{note}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 /* ──────────────────── まとめて差し込む ──────────────────── */
 
 export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
@@ -517,6 +538,7 @@ export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
         <FrequencyHazard data={data} />
         <LtvByOptout data={data} />
       </div>
+      <AnalysisNotes data={data} />
     </>
   );
 }

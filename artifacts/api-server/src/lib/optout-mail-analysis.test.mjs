@@ -311,3 +311,27 @@ test("observedDays measures from the end of the cohort month to the analysis dat
   // 2026-10-31 から 2026-11-23 までで23日。未成熟かどうかを画面で判断するのに使う。
   assert.equal(result.monthCohorts[0].observedDays, 23);
 });
+
+test("summing each month's sequence reproduces the overall sequence", () => {
+  // 画面は月コホートを足し合わせて「合算ハザード」を出す。足した結果が全体と
+  // 一致しない形にすると、同じ画面に違う分母の率が並ぶ。
+  const result = run([
+    event("a", "2026-01-05"), event("a", "2026-01-12"), event("a", "2026-01-19"),
+    event("b", "2026-01-06"), event("b", "2026-02-06"),
+    event("c", "2026-02-03"), event("c", "2026-02-18"), event("c", "2026-03-02"),
+    event("d", "2026-03-07"),
+  ], [out("a", "2026-01-20"), out("c", "2026-03-10")]);
+  const reached = new Map();
+  const churned = new Map();
+  for (const cohort of result.monthCohorts) {
+    for (const bucket of cohort.sequence) {
+      reached.set(bucket.sequence, (reached.get(bucket.sequence) ?? 0) + bucket.reached);
+      churned.set(bucket.sequence, (churned.get(bucket.sequence) ?? 0) + bucket.churned);
+    }
+  }
+  for (const bucket of result.sequence) {
+    assert.equal(reached.get(bucket.sequence) ?? 0, bucket.reached, `${bucket.sequence}通目の到達`);
+    assert.equal(churned.get(bucket.sequence) ?? 0, bucket.churned, `${bucket.sequence}通目の解除`);
+  }
+  assert.equal([...result.monthCohorts].reduce((sum, c) => sum + c.sameDayOptouts, 0), result.coverage.undecidableSameDay);
+});
