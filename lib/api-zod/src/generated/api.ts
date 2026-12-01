@@ -760,6 +760,17 @@ export const GetLinyScenarioFlowResponse = zod.object({
       count: zod.number(),
     }),
   ),
+  richMenu: zod
+    .array(
+      zod.object({
+        day: zod.number(),
+        identifier: zod.string(),
+      }),
+    )
+    .describe("Rich-menu URLs; not a scenario delivery, shown separately"),
+  unmatchedIdentifiers: zod
+    .array(zod.string())
+    .describe("Diagnostic URLs that could not be matched to a step"),
   notes: zod.array(zod.string()),
   asOf: zod.string(),
 });

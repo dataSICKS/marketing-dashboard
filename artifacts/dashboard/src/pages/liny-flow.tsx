@@ -34,7 +34,7 @@ export default function LinyFlowPage() {
     );
   }
 
-  const { nodes, normalDays, amagiftDays, scenarioCounts, notes, asOf } = query.data;
+  const { nodes, normalDays, amagiftDays, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf } = query.data;
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
   const measured = nodes.filter((n) => n.measured).length;
@@ -93,9 +93,41 @@ export default function LinyFlowPage() {
           nodes={amagift}
           days={amagiftDays}
           title="アマギフQR経由"
-          subtitle="アマギフ受取から入る。診断の分岐は無く、Day2・7・20は配信しない"
+          subtitle="アマギフ受取から入る。診断の分岐は無く、Day2・7・20は配信しない。全員向けの工程は通常経路とURLが共通"
         />
       </div>
+
+      {richMenu.length > 0 && (
+        <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
+          <h2 className="mb-1 text-xs font-semibold text-gray-700">リッチメニューのURL</h2>
+          <p className="mb-2 text-[11px] text-gray-500">
+            工程の配信ではなく、その期間に表示しているリッチメニューのリンクです。フロー図の数字には含めていません。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {richMenu.map((item) => (
+              <span key={item.identifier} className="rounded bg-gray-100 px-2 py-1 text-[11px] text-gray-600">
+                Day{item.day}
+                <span className="ml-1.5 font-mono text-[10px] text-gray-500">{item.identifier}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {unmatchedIdentifiers.length > 0 && (
+        <div className="rounded-lg bg-amber-50 px-4 py-3" style={CARD}>
+          <h2 className="mb-1 text-xs font-semibold text-amber-800">工程に割り当てられなかった配信URL</h2>
+          <p className="mb-2 text-[11px] text-amber-700">
+            配信URL名が想定の形（<code>20d_q3_毛先広がり_shindan</code>）に合わないか、選択肢の名前が対応表にありません。
+            捨てずにここに出しています。
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {unmatchedIdentifiers.map((id) => (
+              <span key={id} className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] text-amber-800">{id}</span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
         <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-700">

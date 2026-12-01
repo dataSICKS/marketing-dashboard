@@ -91,6 +91,7 @@ export * from "./linyScenarioFlowNode";
 export * from "./linyScenarioFlowNodeBranch";
 export * from "./linyScenarioFlowNodeRoute";
 export * from "./linyScenarioFlowResponse";
+export * from "./linyScenarioFlowResponseRichMenuItem";
 export * from "./logoutInput";
 export * from "./logoutResult";
 export * from "./ltvDataResponse";

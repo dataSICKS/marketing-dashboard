@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { ScenarioStart, UrlAccess, FriendChoices } from "./liny-scenario-flow.js";
+import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow } from "./liny-scenario-flow.js";
 import { logger } from "./logger.js";
 
 /**
@@ -11,6 +11,7 @@ import { logger } from "./logger.js";
  * - `liny_friend_tag`      … 今のタグ保有（診断の分岐判定に使う）
  * - `liny_tag`             … タグ名
  * - `line_url_cv`          … ECforce側の識別子別CV
+ * - `line_url_master`      … 配信URLのマスタ。工程と識別子の対応をここから導く
  */
 
 /** Supabaseは1回のリクエストで1000行までしか返さない。必ずページングする。 */
@@ -52,6 +53,8 @@ export interface LinyFlowSources {
   accesses: UrlAccess[];
   choices: FriendChoices[];
   cvByIdentifier: Record<string, number>;
+  /** 配信URLのマスタ。工程への割り当ては deriveIdentifiers が決める */
+  urlMaster: UrlMasterRow[];
   /** どのシナリオが何件あるか。識別子の割り当てがまだでも実態を見せるため */
   scenarioCounts: { name: string; event: string; count: number }[];
 }
@@ -94,7 +97,11 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     byFriend.set(link.friend_id, held);
   }
 
-  const cvRows = await pageAll<{ identifier: string; cv: number }>("line_url_cv", "identifier,cv");
+  const [cvRows, masterRows] = await Promise.all([
+    pageAll<{ identifier: string; cv: number }>("line_url_cv", "identifier,cv"),
+    pageAll<{ identifier: string; message_pack: string | null }>(
+      "line_url_master", "identifier,message_pack"),
+  ]);
   const cvByIdentifier: Record<string, number> = {};
   for (const row of cvRows) {
     cvByIdentifier[row.identifier] = (cvByIdentifier[row.identifier] ?? 0) + (row.cv ?? 0);
@@ -116,6 +123,7 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     })),
     choices: [...byFriend.values()],
     cvByIdentifier,
+    urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
     scenarioCounts: [...counts.entries()]
       .map(([key, count]) => {
         const [name, event] = key.split("\u0000");

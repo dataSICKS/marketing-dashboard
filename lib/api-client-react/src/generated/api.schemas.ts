@@ -56,11 +56,20 @@ export interface LinyScenarioCount {
   count: number;
 }
 
+export type LinyScenarioFlowResponseRichMenuItem = {
+  day: number;
+  identifier: string;
+};
+
 export interface LinyScenarioFlowResponse {
   nodes: LinyScenarioFlowNode[];
   normalDays: number[];
   amagiftDays: number[];
   scenarioCounts: LinyScenarioCount[];
+  /** Rich-menu URLs; not a scenario delivery, shown separately */
+  richMenu: LinyScenarioFlowResponseRichMenuItem[];
+  /** Diagnostic URLs that could not be matched to a step */
+  unmatchedIdentifiers: string[];
   notes: string[];
   asOf: string;
 }
