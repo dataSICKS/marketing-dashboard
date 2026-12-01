@@ -23,6 +23,7 @@ function NodeCard({ node, selected, onSelect, shared }: {
         <span className="lf-result"><span>CV</span><b>{node.measured ? formatNumber(node.cv) : "—"}</b></span>
         <span className="lf-result"><span>CVR</span><b>{node.measured ? pct(node.cvr) : "—"}</b></span>
       </span>
+      <span className="lf-node-blocked"><span>離脱</span><b>{formatNumber(node.blocked)}<small> 人 · {pct(node.blockRate)}</small></b></span>
       {!node.measured && <span className="lf-unmeasured">未計測（0件ではありません）</span>}
       {shared && node.measured && <span className="lf-shared">クリック・CVは2経路合算</span>}
     </button>

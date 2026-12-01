@@ -264,3 +264,73 @@ test("開始者が0なら回答率はnull", () => {
   assert.equal(normal.started, 0);
   assert.equal(normal.branchRate, null);
 });
+
+// --- 工程別のブロック（離脱） ---
+const blk = (friendId, blockedAt) => ({ friendId, blockedAt });
+
+test("ブロックを到達した工程の窓に振り分ける", () => {
+  // 通常経路の工程は 0/2/4/7/... なので、Day2の窓は[2,4)、Day4の窓は[4,7)
+  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const blocks = [
+    blk(1, "2026-11-01T06:00:00Z"),  // 0.25日後 → Day0の窓[0,2)
+    blk(2, "2026-11-04T00:00:00Z"),  // 3日後    → Day2の窓[2,4)
+    blk(3, "2026-11-06T00:00:00Z"),  // 5日後    → Day4の窓[4,7)
+  ];
+  const rows = flowMetrics({
+    starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  const sumAt = (day) => rows.filter((r) => r.route === "normal" && r.day === day)
+    .reduce((sum, r) => sum + r.blocked, 0);
+  assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 1);   // 5日後の1人
+  assert.equal(rows.find((r) => r.id === "normal-d4").blockRate, 1 / 4);
+  assert.equal(sumAt(7), 0);
+  // Day0・Day2は分岐なので、診断に答えていない人はどの分岐にも入らず数えられない
+  assert.equal(sumAt(0), 0);
+  assert.equal(sumAt(2), 0);
+});
+
+test("最後の工程の窓は上限なし（Day25以降のブロックも拾う）", () => {
+  const starts = [start(1, SCENARIO_NORMAL, "2026-01-01T00:00:00Z")];
+  const blocks = [blk(1, "2026-06-01T00:00:00Z")];   // 151日後
+  const rows = flowMetrics({
+    starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  assert.equal(rows.find((r) => r.id === "normal-d25").blocked, 1);
+  assert.equal(rows.find((r) => r.id === "normal-d24").blocked, 0);
+});
+
+test("分岐の工程ではその選択肢の人のブロックだけ数える", () => {
+  const starts = [1, 2].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const choices = [{ friendId: 1, q1: "磨き残し対策" }, { friendId: 2, q1: "ラクに続ける歯磨き" }];
+  const blocks = [blk(1, "2026-11-04T00:00:00Z")];   // 3日後 → Day2の窓
+  const rows = flowMetrics({
+    starts, choices, accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  assert.equal(rows.find((r) => r.id === "normal-d2-q1-1").blocked, 1);
+  assert.equal(rows.find((r) => r.id === "normal-d2-q1-3").blocked, 0);
+});
+
+test("同じ友だちが複数回ブロックしていても初回だけ使う", () => {
+  const starts = [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")];
+  const blocks = [blk(1, "2026-11-10T00:00:00Z"), blk(1, "2026-11-04T00:00:00Z")];
+  const rows = flowMetrics({
+    starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  // 初回は3日後なのでDay2の窓に入る。Day4には入らない（後の10日後を使っていない証拠）
+  assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 0);
+  // Day2は分岐で、この友だちは診断未回答なのでどの分岐にも入らない
+  assert.equal(rows.filter((r) => r.day === 2).reduce((sum, r) => sum + r.blocked, 0), 0);
+});
+
+test("blocks を渡さなければ blocked は0になる", () => {
+  const rows = flowMetrics({
+    starts: [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")],
+    choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z",
+  });
+  assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 0);
+  assert.equal(rows.find((r) => r.id === "normal-d4").blockRate, 0);
+});

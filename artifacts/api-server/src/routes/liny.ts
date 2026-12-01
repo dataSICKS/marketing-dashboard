@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { GetLinyScenarioFlowResponse } from "@workspace/api-zod";
 import { loadLinyFlowSources } from "../lib/liny-supabase.js";
 import { flowMetrics, routeDays, routeSummaries, deriveIdentifiers } from "../lib/liny-scenario-flow.js";
+import { blockCohorts } from "../lib/liny-tag-cv.js";
 import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
@@ -11,6 +12,9 @@ const router: IRouter = Router();
  * **ハードコードしない。** シートにURLが足されたら次の同期から勝手に増える。
  */
 
+/** コホート表で見る窓。当日＝即ブロック、7日＝初期離脱、30日＝定着の目安。 */
+const BLOCK_WINDOWS = [1, 7, 30] as const;
+
 const NOTES = [
   "**配信数は理論値です。** シナリオ開始から各Dayが経過した人数を数えています。LINY APIに配信実績のエンドポイントが無く、ステップ配信はトーク履歴のsystemログにもテンプレ名が残らないため、実際に何通出たかは取得できません。",
   "クリック数とCV数は実測です。クリックはLINYの計測URLアクセス（人単位・時刻つき）、CVはECforce側の識別子別CVで、両者は同じ識別子で突き合わせています。",
@@ -18,6 +22,9 @@ const NOTES = [
   "全員向けの工程（Day4・11・15・18・22・24・25）は、通常経路とアマギフ経路で**同じ配信URL**を使っています。クリックとCVは2経路の合計で、経路別には割れません。",
   "リッチメニューのURLは工程の配信ではないため、フロー図には入れず下に別枠で出しています。",
   "分岐のある工程（Day0・2・7・20）の分母は**診断に回答した人だけ**です。シナリオを開始しても診断に答えていない人はどの分岐にも入らないため、工程の人数を足しても開始人数には届きません。経路ごとに開始人数と回答人数を併記しています。",
+  "工程のブロックは「その工程の配信が原因」ではありません。**その工程まで来て、次の工程の前に離脱した人数**です。窓はシナリオ開始からの経過日数で切っています（最後の工程は以降すべて）。",
+  "コホート表の分母は窓ごとに変わります。追加から7日しか経っていない人を30日窓に入れると、ブロックする時間が無い人で薄まって「最近は良い」という嘘が出るためです。満了していない窓は率を出しません。",
+  "即ブロック（追加と同時刻のブロック）は当日に数えています。差がわずかにマイナスへ振れるため、捨てると当日が過少になります。",
   "「未計測」の工程は0件ではありません。LINYに計測URLとして登録されていないURLは、クリックされてもログに残らないためです。登録すればその日から数字が入ります。",
   "CVRは2種類あります。「CV / クリック」はLPの決定率、「CV / 配信数」は配信全体の効率です。どちらを見るかで評価が変わります。",
   "「残り」は、まだそのDayに到達していない人数です。0でない工程の数字はこれから増えます。",
@@ -34,6 +41,7 @@ router.get("/liny/scenario-flow", async (_req, res): Promise<void> => {
       accesses: sources.accesses,
       cvByIdentifier: sources.cvByIdentifier,
       identifiers: derived.byNode,
+      blocks: sources.blocks,
       asOf,
     });
     const payload = {
@@ -41,6 +49,8 @@ router.get("/liny/scenario-flow", async (_req, res): Promise<void> => {
       normalDays: routeDays("normal"),
       amagiftDays: routeDays("amagift"),
       routeSummaries: routeSummaries(sources.starts, sources.choices),
+      blockCohorts: blockCohorts(sources.friends, sources.blocks,
+        { grain: "week", windows: BLOCK_WINDOWS, asOf }),
       scenarioCounts: sources.scenarioCounts,
       richMenu: derived.richMenu,
       unmatchedIdentifiers: derived.unmatched,

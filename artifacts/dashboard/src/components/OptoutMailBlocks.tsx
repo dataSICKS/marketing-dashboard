@@ -7,6 +7,7 @@ import type {
   OptoutBlastResponse, MaScenarioSummary,
 } from "@workspace/api-client-react";
 import { AlertTriangle, Info } from "lucide-react";
+import { OptoutMonthCohorts } from "./OptoutMonthCohorts";
 import { formatNumber } from "@/lib/format";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
@@ -498,6 +499,27 @@ export function ScenarioList({ data }: { data: OptoutMailAnalysis }) {
   );
 }
 
+/* ──────────── この集計の前提（これまで画面に出ていなかった） ──────────── */
+
+/**
+ * `notes` はサーバ側が条件に応じて組み立てている読み方の前提。
+ * 画面のどこにも出ていなかったため、率だけが独り歩きしていた。
+ * 常に開いておくと縦に長くなるので折りたたみにし、件数は閉じていても見えるようにする。
+ */
+export function AnalysisNotes({ data }: { data: OptoutMailAnalysis }) {
+  if (!data.notes.length) return null;
+  return (
+    <details className="bg-white rounded-xl px-4 md:px-6 py-3" style={CARD} data-testid="card-analysis-notes">
+      <summary className="cursor-pointer text-sm font-bold text-gray-900">
+        この集計の前提と読み方（{formatNumber(data.notes.length)}件）
+      </summary>
+      <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] leading-5 text-gray-500" data-testid="list-mail-notes">
+        {data.notes.map((note, index) => <li key={index} className="break-words">{note}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 /* ──────────────────── まとめて差し込む ──────────────────── */
 
 export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
@@ -505,6 +527,9 @@ export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
     <>
       <CoverageNotice data={data} />
       <MatchNotice data={data} />
+      {/* 初回配信月で束ねたコホート。全期間をまとめた SequenceHazard の分解版なので、
+          範囲の開示のすぐ後・全期間の通目の前に置く。 */}
+      <OptoutMonthCohorts data={data} />
       <ScenarioList data={data} />
       <BlastResponses data={data} />
       <SequenceHazard data={data} />
@@ -513,6 +538,7 @@ export function OptoutMailBlocks({ data }: { data: OptoutMailAnalysis }) {
         <FrequencyHazard data={data} />
         <LtvByOptout data={data} />
       </div>
+      <AnalysisNotes data={data} />
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useGetLinyScenarioFlow, getGetLinyScenarioFlowQueryKey } from "@workspa
 import { AlertTriangle, Info } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LinyFlowDiagram from "@/components/LinyFlowDiagram";
+import LinyBlockCohorts from "@/components/LinyBlockCohorts";
 import { formatNumber } from "@/lib/format";
 import { useState } from "react";
 
@@ -36,7 +37,7 @@ export default function LinyFlowPage() {
     );
   }
 
-  const { nodes, normalDays, amagiftDays, routeSummaries, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf } = query.data;
+  const { nodes, normalDays, amagiftDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf } = query.data;
   const summaryOf = (route: string) => routeSummaries.find((s) => s.route === route);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
@@ -109,6 +110,8 @@ export default function LinyFlowPage() {
           sharedIdentifiers={sharedIdentifiers}
         />
       </div>
+
+      <LinyBlockCohorts rows={blockCohorts} />
 
       {richMenu.length > 0 && (
         <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
