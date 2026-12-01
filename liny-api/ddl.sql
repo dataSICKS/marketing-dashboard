@@ -69,3 +69,45 @@ create table if not exists liny_touchpoint_pass (
 );
 create index if not exists liny_touchpoint_pass_tp_idx on liny_touchpoint_pass (touchpoint_id, passed_at);
 create index if not exists liny_touchpoint_pass_friend_idx on liny_touchpoint_pass (friend_id);
+
+-- 計測URLへのアクセス（クリック数の実測）。/messages の systemログから取る。
+--   `url[https://...?u=識別子]へアクセスがありました`
+-- 識別子はECforce側の line_url_cv.identifier と同じ値なので、CVと突き合わせられる
+-- （2026-12-01に形式一致を実測で確認）。
+-- LINY側は人単位なのでECforceの集計値より細かい。
+-- ⚠️ LINYに計測URLとして登録されたURLしかログに出ない。
+create table if not exists liny_url_access (
+  friend_id     bigint not null,
+  accessed_at   timestamptz not null,
+  url           text not null,
+  identifier    text,                  -- URLの ?u= の値。ECforceの識別子
+  first_seen_at timestamptz not null,
+  primary key (friend_id, accessed_at, url)
+);
+create index if not exists liny_url_access_ident_idx on liny_url_access (identifier, accessed_at);
+create index if not exists liny_url_access_friend_idx on liny_url_access (friend_id);
+
+-- テンプレート一覧（配信テンプレの名前。中身は取れない）
+create table if not exists liny_template (
+  template_id bigint primary key,
+  name        text not null,
+  type        text,                    -- pack / flex / text / video
+  folder      text,
+  synced_at   timestamptz not null
+);
+
+-- シナリオの登録・開始・停止・読了。/messages の systemログから取る。
+--   `シナリオ[名前]へ登録` / `[シナリオ開始]名前が開始されました`
+--   `[シナリオ停止]名前が停止されました` / `名前を読了しました`
+-- **フロー図の分母（配信数の理論値）はこれで出す。** 誰がいつシナリオに入ったかが分かるので、
+-- 「追加からN日」ではなく「シナリオ開始からN日」で工程到達を数えられる。
+create table if not exists liny_scenario_event (
+  friend_id     bigint not null,
+  scenario_name text not null,
+  event         text not null,         -- registered / started / stopped / completed
+  occurred_at   timestamptz not null,
+  first_seen_at timestamptz not null,
+  primary key (friend_id, scenario_name, event, occurred_at)
+);
+create index if not exists liny_scenario_event_name_idx on liny_scenario_event (scenario_name, event, occurred_at);
+create index if not exists liny_scenario_event_friend_idx on liny_scenario_event (friend_id);

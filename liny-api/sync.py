@@ -7,7 +7,7 @@
 タグは**全件**対象にする。include_tags[] の上限100個を超えるぶんは複数パスに分けて
 友だちを取り直す（診断タグが増えても設計を変えずに済むようにするため）。
 """
-import argparse, datetime as dt, json, sys
+import argparse, datetime as dt, json, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -77,13 +77,92 @@ def fetch_touchpoints():
     return folders, points, passes
 
 
+URL_ACCESS = re.compile(r"url\[([^\]]+)\]へアクセスがありました")
+IDENTIFIER = re.compile(r"[?&]u=([^&\s]+)")
+# systemログの文型（2026-12-01に実物で確認）
+SCENARIO_REGISTER = re.compile(r"シナリオ\[([^\]]+)\]へ登録")
+SCENARIO_START = re.compile(r"\[シナリオ開始\](.+?)が開始されました")
+SCENARIO_STOP = re.compile(r"\[シナリオ停止\](.+?)が停止されました")
+# 読了だけ角括弧の目印が無い。既知のシナリオ名と一致する行だけ拾う（誤検出を防ぐため）
+SCENARIO_DONE = re.compile(r"^(.+?)を読了しました$", re.MULTILINE)
+# 予約配信だと `[シナリオ開始]予約されていた◯◯が開始されました` になり、
+# 接頭辞が名前に混ざって同じシナリオが2つに割れる。剥がす。
+SCENARIO_PREFIX = re.compile(r"^予約されていた")
+
+
+def scenario_name(raw):
+    return SCENARIO_PREFIX.sub("", raw.strip()).strip()
+
+
+def fetch_message_events(since):
+    """計測URLへのアクセスを /messages の systemログから拾う。クリック数の実測になる。
+
+    **`/messages` は日付で絞れない**（`sent_at_from` を渡しても無視される）。
+    新しい順に返るので、`since` より古くなったら止める。
+    友だち5万人規模で1日あたり約1,000件なので、limit=1000 で1日1リクエスト。
+    """
+    bearer = liny.token()
+    rows, cursor, pages = [], None, 0
+    while pages < 800:
+        page = liny.get("/messages", {"limit": 1000, **({"cursor": cursor} if cursor else {})}, bearer)
+        data = page.get("data") or []
+        rows += data
+        pages += 1
+        oldest = min((x["sent_at"] for x in data), default="")
+        cursor = page.get("next_cursor")
+        if not cursor or not oldest or oldest[:10] < since:
+            break
+    print(f"メッセージ {len(rows):,}件（{pages}ページ・{since}以降）", flush=True)
+
+    system = [(r["friend_id"], r["sent_at"], (r.get("content") or {}).get("text") or "")
+              for r in rows if r.get("direction") == "system"]
+
+    access = []
+    for friend_id, at, text in system:
+        for url in URL_ACCESS.findall(text):
+            found = IDENTIFIER.search(url)
+            access.append({"friend_id": friend_id, "accessed_at": at,
+                           "url": url, "identifier": found.group(1) if found else None})
+    unique = {(a["friend_id"], a["accessed_at"], a["url"]): a for a in access}
+    print(f"URLアクセス {len(unique):,}件（重複{len(access) - len(unique)}件を除外）", flush=True)
+
+    # 読了の誤検出を防ぐため、先に「確実なシナリオ名」を集める
+    known = set()
+    for _, _, text in system:
+        known |= set(scenario_name(x) for x in SCENARIO_REGISTER.findall(text))
+        known |= set(scenario_name(x) for x in SCENARIO_START.findall(text))
+        known |= set(scenario_name(x) for x in SCENARIO_STOP.findall(text))
+
+    events = {}
+    for friend_id, at, text in system:
+        found = [("registered", scenario_name(n)) for n in SCENARIO_REGISTER.findall(text)]
+        found += [("started", scenario_name(n)) for n in SCENARIO_START.findall(text)]
+        found += [("stopped", scenario_name(n)) for n in SCENARIO_STOP.findall(text)]
+        found += [("completed", scenario_name(n)) for n in SCENARIO_DONE.findall(text)
+                  if scenario_name(n) in known]
+        for event, name in found:
+            events[(friend_id, name, event, at)] = {
+                "friend_id": friend_id, "scenario_name": name, "event": event, "occurred_at": at}
+    print(f"シナリオ {len(known)}本 / イベント {len(events):,}件", flush=True)
+    return list(unique.values()), list(events.values())
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true", help="Supabaseへ入れずout/に保存するだけ")
+    parser.add_argument("--messages-since", default=None,
+                        help="URLアクセスを遡る日付（既定は30日前）。初回だけ古い日付を指定する")
     args = parser.parse_args()
 
     folders, tags, friends = fetch()
     tp_folders, points, passes = fetch_touchpoints()
+    since = args.messages_since or (dt.date.today() - dt.timedelta(days=30)).isoformat()
+    access, scenario_events = fetch_message_events(since)
+    templates = liny.paginate("/templates", {"limit": 1000}, liny.token())
+    try:
+        tpl_folders = {x["id"]: x["name"] for x in liny.get("/template-folders", bearer=liny.token())["data"]}
+    except SystemExit:
+        tpl_folders = {}
     synced_at = dt.datetime.now(dt.timezone.utc).isoformat()
 
     tag_rows = [{"tag_id": t["id"], "name": t["name"],
@@ -104,6 +183,10 @@ def main():
     point_rows = [{"touchpoint_id": p["id"], "name": p["name"],
                    "folder": tp_folders.get(p.get("folder_id")), "synced_at": synced_at} for p in points]
     pass_rows = [row | {"first_seen_at": synced_at} for row in passes]
+    access_rows = [row | {"first_seen_at": synced_at} for row in access]
+    scenario_rows = [row | {"first_seen_at": synced_at} for row in scenario_events]
+    template_rows = [{"template_id": t["id"], "name": t["name"], "type": t.get("type"),
+                      "folder": tpl_folders.get(t.get("folder_id")), "synced_at": synced_at} for t in templates]
 
     liny.OUT.mkdir(exist_ok=True)
     (liny.OUT / "tags.json").write_text(json.dumps(tags, ensure_ascii=False))
@@ -121,6 +204,8 @@ def main():
           f"{f'（追加日時なしを{dropped}件除外）' if dropped else ''} / 紐づけ {len(link_rows):,}"
           f" / 履歴 {len(event_rows):,}{f'（付与日時なしを{no_attached:,}件除外）' if no_attached else ''}")
     print(f"流入経路 {len(point_rows):,} / 通過 {len(pass_rows):,}")
+    print(f"テンプレート {len(template_rows):,} / URLアクセス {len(access_rows):,}"
+          f" / シナリオイベント {len(scenario_rows):,}")
 
     if args.dry_run:
         print("--dry-run なのでSupabaseへは入れていません。")
@@ -137,6 +222,11 @@ def main():
     liny.upsert("liny_touchpoint", point_rows, "touchpoint_id")
     # 通過も追記のみ。同じ秒に2回通過した分は取りこぼすが、重複として落ちるほうが都合がよい。
     liny.upsert_ignore("liny_touchpoint_pass", pass_rows, "friend_id,touchpoint_id,passed_at")
+    liny.upsert("liny_template", template_rows, "template_id")
+    # アクセスも追記のみ。遡る窓が重なっても既存行は触らない。
+    liny.upsert_ignore("liny_url_access", access_rows, "friend_id,accessed_at,url")
+    liny.upsert_ignore("liny_scenario_event", scenario_rows,
+                       "friend_id,scenario_name,event,occurred_at")
     print("Supabaseへ投入しました。")
 
 
