@@ -63,7 +63,7 @@ def main():
 
     tag_rows = [{"tag_id": t["id"], "name": t["name"],
                  "folder": folders.get(t.get("folder_id")), "synced_at": synced_at} for t in tags]
-    friend_rows, link_rows = [], []
+    friend_rows, link_rows, event_rows = [], [], []
     for f in friends:
         if not f["created_at"]:
             continue  # 追加日時が無い行は Day の起点が決まらないので捨てる
@@ -71,6 +71,10 @@ def main():
                            | {"synced_at": synced_at})
         for tag_id, attached_at in f["tags"].items():
             link_rows.append({"friend_id": f["friend_id"], "tag_id": tag_id, "attached_at": attached_at})
+            # 履歴側は付与日時が無いと時系列に使えないので入れない
+            if attached_at:
+                event_rows.append({"friend_id": f["friend_id"], "tag_id": tag_id,
+                                   "attached_at": attached_at, "first_seen_at": synced_at})
 
     liny.OUT.mkdir(exist_ok=True)
     (liny.OUT / "tags.json").write_text(json.dumps(tags, ensure_ascii=False))
@@ -80,8 +84,10 @@ def main():
          for f in friends], ensure_ascii=False))
 
     dropped = len(friends) - len(friend_rows)
+    no_attached = len(link_rows) - len(event_rows)
     print(f"\nタグ {len(tag_rows):,} / 友だち {len(friend_rows):,}"
-          f"{f'（追加日時なしを{dropped}件除外）' if dropped else ''} / 紐づけ {len(link_rows):,}")
+          f"{f'（追加日時なしを{dropped}件除外）' if dropped else ''} / 紐づけ {len(link_rows):,}"
+          f" / 履歴 {len(event_rows):,}{f'（付与日時なしを{no_attached:,}件除外）' if no_attached else ''}")
 
     if args.dry_run:
         print("--dry-run なのでSupabaseへは入れていません。")
@@ -92,6 +98,9 @@ def main():
     # タグは外されることがある。残骸を残さないため全消し→全入れ（line_url_cv と同じ作法）
     liny.delete_all("liny_friend_tag", "friend_id=gte.0")
     liny.insert("liny_friend_tag", link_rows)
+    # 履歴は追記のみ。既にある (friend_id, tag_id, attached_at) は触らないので
+    # LINY側で上書き・取り外し・友だち削除が起きても過去の付与日時が残る。
+    liny.upsert_ignore("liny_tag_event", event_rows, "friend_id,tag_id,attached_at")
     print("Supabaseへ投入しました。")
 
 
