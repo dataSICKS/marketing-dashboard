@@ -9,9 +9,9 @@ import type {
   GetLtvOptoutAnalysisParams, GetOptoutMailAnalysisParams, GetOptoutMailAnalysisScenarioKind,
   LtvOptoutCustomerMailStatus, LtvOptoutAnalysis, OptoutMailAnalysis,
 } from "@workspace/api-client-react";
-import { ArrowLeft, RefreshCw, Info, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, RefreshCw, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MonthDistributionChart, MailDistributionChart } from "@/components/LtvOptoutCharts";
+import { MonthDistributionChart } from "@/components/LtvOptoutCharts";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
 import { formatNumber, formatDate } from "@/lib/format";
 import { recentDateRange } from "@/lib/default-date-range";
@@ -235,18 +235,11 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 md:gap-5">
-            <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-month-distribution">
-              <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
-              <p className="mt-0.5 text-xs text-gray-400">解除顧客の人数（初回購入月＝1ヶ月目）。割合は分析対象 {formatNumber(s.analyzedCustomers)} 人に占める比率で、解除率ではありません。</p>
-              <div className="mt-3">{data.monthDistribution.length ? <MonthDistributionChart buckets={data.monthDistribution} /> : <NoChart />}</div>
-            </section>
-            <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-mail-distribution">
-              <h2 className="text-sm font-bold text-gray-900">解除前日までに記録された配信数</h2>
-              <p className="mt-0.5 text-xs text-gray-400">取得済み履歴内の配信完了数で、累計何通目かではありません。灰色は記録がなく判定不可（0通とは限りません）。</p>
-              <div className="mt-3">{data.mailDistribution.length ? <MailDistributionChart buckets={data.mailDistribution} /> : <NoChart />}</div>
-            </section>
-          </div>
+          <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-month-distribution">
+            <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
+            <p className="mt-0.5 text-xs text-gray-400">解除顧客の人数（初回購入月＝1ヶ月目）。割合は分析対象 {formatNumber(s.analyzedCustomers)} 人に占める比率で、解除率ではありません。</p>
+            <div className="mt-3">{data.monthDistribution.length ? <MonthDistributionChart buckets={data.monthDistribution} /> : <NoChart />}</div>
+          </section>
           <CustomerTable data={data} pageSize={pageSize} onPage={onPage} onPageSize={onPageSize} />
         </>
       )}
@@ -289,9 +282,6 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
           <OptoutMailBlocks data={mail} />
         </>
       )}
-
-      <MailStatusLegend />
-      <Sources data={data} />
     </div>
   );
 }
@@ -353,52 +343,6 @@ function CustomerTable({ data, pageSize, onPage, onPageSize }: { data: LtvOptout
       </div>
     </section>
   );
-}
-
-function MailStatusLegend() {
-  return (
-    <section className="bg-white rounded-xl p-4 md:p-5" style={CARD} data-testid="section-mail-status-legend">
-      <h2 className="text-sm font-bold text-gray-900">配信数の読み方</h2>
-      <ul className="mt-2 space-y-1 text-[11px] leading-5 text-gray-500">
-        <li>「前日までの配信記録」は、解除推定日の<strong>前日まで</strong>に取得済み履歴へ記録された配信完了数です。生涯の配信数や実際の受信・開封を意味しません。</li>
-        <li>「同日の配信」は解除推定日と同じ日の配信で、同日内の前後関係は分からないため別に数えています。</li>
-        <li>「累計何通目」は配信履歴が一部期間・一部シナリオのみのため、現在は判定不可です。</li>
-        <li>この分析は解除の時期と配信記録の分布を示すもので、配信が解除の原因であることを示すものではありません。</li>
-      </ul>
-      <dl className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] leading-5">
-        {Object.entries(MAIL_STATUS).map(([k, v]) => (
-          <div key={k} className="rounded-lg bg-gray-50 px-3 py-2"><dt className="font-semibold text-gray-700">{v.label}</dt><dd className="text-gray-500">{v.desc}</dd></div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-function Sources({ data }: { data: LtvOptoutAnalysis }) {
-  const src = data.sources;
-  return (
-    <section className="bg-white rounded-xl p-4 md:p-5" style={CARD} data-testid="section-sources">
-      <h2 className="flex items-center gap-1.5 text-sm font-bold text-gray-900"><Info size={14} className="text-gray-400" />データの出どころと期間</h2>
-      <dl className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-xs">
-        <Row k="購入データの最終取り込み" v={src.purchaseSyncedAt ? formatDate(src.purchaseSyncedAt) : "未取り込み"} />
-        <Row k="配信・解除データの取得時刻" v={formatDate(src.fetchedAt)} />
-        <Row k="配信履歴の期間" v={src.mailFrom || src.mailTo ? `${dateText(src.mailFrom)} 〜 ${dateText(src.mailTo)}` : "不明"} />
-        <Row k="解除データの期間" v={src.optoutFrom || src.optoutTo ? `${dateText(src.optoutFrom)} 〜 ${dateText(src.optoutTo)}` : "不明"} />
-        <Row k="配信履歴の行数" v={`${formatNumber(src.mailRows)} 行（うち配信完了 ${formatNumber(src.completedMailRows)}）`} />
-        <Row k="除外した行" v={`対象外 ${formatNumber(src.excludedMailRows)} / 重複 ${formatNumber(src.duplicateMailRows)} / 不正 ${formatNumber(src.invalidMailRows)}`} />
-      </dl>
-      <p className="mt-3 text-[11px] leading-5 text-gray-400">解除日は日次スナップショットの差分から推定した日付で、正確な解除時刻ではありません。初回購入月は保存済みの全経路データで観測できる最も早い月で、生涯の初回とは限りません。</p>
-      {data.notes.length > 0 && (
-        <ul className="mt-2 list-disc pl-4 space-y-1 text-[11px] leading-5 text-gray-500" data-testid="list-notes">
-          {data.notes.map((n, i) => <li key={i} className="break-words">{n}</li>)}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Row({ k, v }: { k: string; v: string }) {
-  return <div className="min-w-0"><dt className="text-gray-400">{k}</dt><dd className="text-gray-700 tabular-nums break-words">{v}</dd></div>;
 }
 
 function Stat({ label, value, testId }: { label: string; value: number; testId: string }) {
