@@ -28,6 +28,9 @@ function SidebarContent({ collapsed, onToggleCollapse, onClose }: {
   onClose?: () => void;
 }) {
   const [location] = useLocation();
+  const activeHref = NAV_ITEMS
+    .filter(({ href }) => location === href || (href !== "/" && location.startsWith(`${href}/`)))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
     <div className="flex flex-col h-full" style={{ background: "#fff", borderRight: "1px solid #EBEBEB" }}>
@@ -76,11 +79,12 @@ function SidebarContent({ collapsed, onToggleCollapse, onClose }: {
         )}
         {collapsed && <div className="h-7" />}
         {NAV_ITEMS.map(({ icon: Icon, label, href }) => {
-          const active = location === href || (href !== "/" && location.startsWith(`${href}/`));
+          const active = href === activeHref;
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               onClick={onClose}
               title={collapsed ? label : undefined}
               className="flex items-center rounded-lg cursor-pointer transition-all text-sm no-underline"
