@@ -753,6 +753,14 @@ export const GetLinyScenarioFlowResponse = zod.object({
   ),
   normalDays: zod.array(zod.number()),
   amagiftDays: zod.array(zod.number()),
+  routeSummaries: zod.array(
+    zod.object({
+      route: zod.enum(["normal", "amagift"]),
+      started: zod.number().describe("Friends who started the scenario"),
+      branched: zod.number().describe("Of those"),
+      branchRate: zod.number().nullish(),
+    }),
+  ),
   scenarioCounts: zod.array(
     zod.object({
       name: zod.string(),
@@ -760,6 +768,17 @@ export const GetLinyScenarioFlowResponse = zod.object({
       count: zod.number(),
     }),
   ),
+  richMenu: zod
+    .array(
+      zod.object({
+        day: zod.number(),
+        identifier: zod.string(),
+      }),
+    )
+    .describe("Rich-menu URLs; not a scenario delivery, shown separately"),
+  unmatchedIdentifiers: zod
+    .array(zod.string())
+    .describe("Diagnostic URLs that could not be matched to a step"),
   notes: zod.array(zod.string()),
   asOf: zod.string(),
 });

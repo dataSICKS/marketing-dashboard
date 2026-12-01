@@ -1358,7 +1358,7 @@ components:
         count: { type: integer }
     LinyScenarioFlowResponse:
       type: object
-      required: [nodes, normalDays, amagiftDays, scenarioCounts, notes, asOf]
+      required: [nodes, normalDays, amagiftDays, routeSummaries, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
       properties:
         nodes:
           type: array
@@ -1369,9 +1369,32 @@ components:
         amagiftDays:
           type: array
           items: { type: integer }
+        routeSummaries:
+          type: array
+          items:
+            type: object
+            required: [route, started, branched]
+            properties:
+              route: { type: string, enum: [normal, amagift] }
+              started: { type: integer, description: Friends who started the scenario }
+              branched: { type: integer, description: Of those, how many answered the diagnostic }
+              branchRate: { type: number, nullable: true }
         scenarioCounts:
           type: array
           items: { $ref: "#/components/schemas/LinyScenarioCount" }
+        richMenu:
+          type: array
+          description: Rich-menu URLs; not a scenario delivery, shown separately
+          items:
+            type: object
+            required: [day, identifier]
+            properties:
+              day: { type: integer }
+              identifier: { type: string }
+        unmatchedIdentifiers:
+          type: array
+          description: Diagnostic URLs that could not be matched to a step
+          items: { type: string }
         notes:
           type: array
           items: { type: string }

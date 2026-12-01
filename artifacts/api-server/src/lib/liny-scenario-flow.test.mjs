@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   FLOW_NODES, BRANCH_CHOICES, RESULT_TYPES, routeDays, flowMetrics,
-  SCENARIO_NORMAL, SCENARIO_AMAGIFT,
+  SCENARIO_NORMAL, SCENARIO_AMAGIFT, deriveIdentifiers, routeSummaries,
 } from "./liny-scenario-flow.ts";
 
 const start = (friendId, scenarioName, startedAt) => ({ friendId, scenarioName, startedAt });
@@ -151,4 +151,116 @@ test("識別子の無いアクセス行は無視する", () => {
     cvByIdentifier: {}, identifiers: { "normal-d4": ["a"] }, asOf: "2026-12-01T00:00:00Z",
   });
   assert.equal(rows.find((r) => r.id === "normal-d4").clicks, 0);
+});
+
+// --- 配信URLマスタからの自動導出（実データの27本で検算） ---
+const REAL_PACKS = [
+  ["0d_result_磨き残し対策_shindan", "..._0d_result_1"],
+  ["0d_result_歯茎ケア_shindan", "..._0d_result_2"],
+  ["0d_result_ラクしたい_shindan", "..._0d_result_3"],
+  ["0d_result_しっかり派_shindan", "..._0d_result_4"],
+  ["2d_q1_磨き残し対策_shindan", "..._2d_q1_1"],
+  ["2d_q1_歯茎ケア_shindan", "..._2d_q1_2"],
+  ["2d_q1_ラクしたい_shindan", "..._2d_q1_3"],
+  ["2d_q1_しっかり派_shindan", "..._2d_q1_4"],
+  ["2d_q1_リッチメニュー_shindan", "..._2d_q1_rm"],
+  ["4d_all_選ばれる理由_shindan", "..._4d_all"],
+  ["7d_q2_力入りすぎ_shindan", "..._7d_q2_1"],
+  ["7d_q2_丁寧不安_shindan", "..._7d_q2_2"],
+  ["7d_q2_ラクしたい_shindan", "..._7d_q2_3"],
+  ["7d_q2_特になし_shindan", "..._7d_q2_4"],
+  ["11d_all_定期便紹介_shindan", "..._11d_all"],
+  ["11d_all_リッチメニュー_shindan", "..._11d_all_rm"],
+  ["15d_all_定期便FAQ_shindan", "..._15d_all"],
+  ["18d_all_定期訴求_shindan", "..._18d_all"],
+  ["18d_all_リッチメニュー_shindan", "..._18d_all_rm"],
+  ["20d_q3_交換時期忘れ_shindan", "..._20d_q3_1"],
+  ["20d_q3_交換サイン_shindan", "..._20d_q3_2"],
+  ["20d_q3_毛先広がり_shindan", "..._20d_q3_3"],
+  ["20d_q3_同じ歯ブラシ_shindan", "..._20d_q3_4"],
+  ["22d_all_定期訴求_shindan", "..._22d_all"],
+  ["24d_all_UGC＆定期訴求_shindan", "..._24d_all"],
+  ["25d_all_定期引き上げラスト_shindan", "..._25d_all"],
+  ["25d_all_リッチメニュー_shindan", "..._25d_all_rm"],
+].map(([messagePack, identifier]) => ({ identifier, messagePack }));
+
+test("実データの27本すべてが工程かリッチメニューに割り当たる", () => {
+  const { byNode, richMenu, unmatched } = deriveIdentifiers(REAL_PACKS);
+  assert.deepEqual(unmatched, []);
+  assert.equal(richMenu.length, 4);                       // 2d / 11d / 18d / 25d
+  assert.deepEqual(richMenu.map((r) => r.day), [2, 11, 18, 25]);
+  const assigned = Object.values(byNode).flat();
+  // 23本の配信URL。全員向け7本はアマギフ経路にも割り当てるので延べは30
+  assert.equal(new Set(assigned).size, 23);
+  assert.equal(assigned.length, 30);
+});
+
+test("q3は識別子の番号順と選択肢の並びが一致しない。contentで引けていること", () => {
+  // _1=交換時期忘れ=「覚えてない」(4番目)、_3=毛先広がり=「毛先が開いて」(3番目)
+  const { byNode } = deriveIdentifiers(REAL_PACKS);
+  assert.deepEqual(byNode["normal-d20-q3-4"], ["..._20d_q3_1"]);  // 覚えてない
+  assert.deepEqual(byNode["normal-d20-q3-1"], ["..._20d_q3_2"]);  // 1ヶ月 = 交換サイン
+  assert.deepEqual(byNode["normal-d20-q3-3"], ["..._20d_q3_3"]);  // 毛先が開いて
+  assert.deepEqual(byNode["normal-d20-q3-2"], ["..._20d_q3_4"]);  // 2〜3ヶ月 = 同じ歯ブラシ
+});
+
+test("Day0の診断結果はQ1の対応表で引く", () => {
+  const { byNode } = deriveIdentifiers(REAL_PACKS);
+  assert.deepEqual(byNode["normal-d0-q1-1"], ["..._0d_result_1"]);  // 磨き残し対策
+  assert.deepEqual(byNode["normal-d0-q1-2"], ["..._0d_result_2"]);  // 歯茎ケア=力を入れすぎない
+  assert.deepEqual(byNode["normal-d0-q1-4"], ["..._0d_result_4"]);  // しっかり派=歯ブラシ交換習慣
+});
+
+test("全員向けの工程はアマギフ経路にも同じ識別子が付く（URLが共通のため）", () => {
+  const { byNode } = deriveIdentifiers(REAL_PACKS);
+  assert.deepEqual(byNode["normal-d11"], ["..._11d_all"]);
+  assert.deepEqual(byNode["amagift-d11"], ["..._11d_all"]);
+  // アマギフ経路に無い工程（Day2/7/20）には付かない
+  assert.equal(byNode["amagift-d2"], undefined);
+});
+
+test("リッチメニューのURLは工程に混ぜない（配信ではないため）", () => {
+  const { byNode, richMenu } = deriveIdentifiers(REAL_PACKS);
+  assert.ok(!Object.values(byNode).flat().includes("..._2d_q1_rm"));
+  assert.ok(richMenu.some((r) => r.identifier === "..._2d_q1_rm"));
+});
+
+test("診断シナリオ以外のURLは無視する", () => {
+  const { byNode, unmatched } = deriveIdentifiers([
+    { identifier: "x", messagePack: "13_クーポン_use0-ch1" },
+    { identifier: "y", messagePack: null },
+  ]);
+  assert.deepEqual(byNode, {});
+  assert.deepEqual(unmatched, []);
+});
+
+test("知らない選択肢名は取りこぼさず unmatched に出す", () => {
+  const { unmatched } = deriveIdentifiers([
+    { identifier: "z", messagePack: "7d_q2_知らない選択肢_shindan" },
+  ]);
+  assert.deepEqual(unmatched, ["z"]);
+});
+
+test("経路ごとの開始人数と、診断に回答した人数を分けて出す", () => {
+  // 開始しただけで診断に答えていない人は、分岐のある工程の分母に入らない。
+  // 両方出さないと「なぜ工程の数を足しても開始人数に届かないのか」が分からない。
+  const starts = [
+    ...[1, 2, 3].map((i) => start(i, SCENARIO_NORMAL, "2026-11-24T00:00:00Z")),
+    ...[4, 5].map((i) => start(i, SCENARIO_AMAGIFT, "2026-11-24T00:00:00Z")),
+  ];
+  const choices = [{ friendId: 1, q1: "磨き残し対策" }, { friendId: 2, q1: "ラクに続ける歯磨き" }];
+  const [normal, amagift] = routeSummaries(starts, choices);
+  assert.equal(normal.started, 3);
+  assert.equal(normal.branched, 2);          // 3人目は未回答
+  assert.ok(Math.abs(normal.branchRate - 2 / 3) < 1e-9);
+  // アマギフ経路は診断に入らないので分岐の概念が無い
+  assert.equal(amagift.started, 2);
+  assert.equal(amagift.branched, 2);
+  assert.equal(amagift.branchRate, 1);
+});
+
+test("開始者が0なら回答率はnull", () => {
+  const [normal] = routeSummaries([], []);
+  assert.equal(normal.started, 0);
+  assert.equal(normal.branchRate, null);
 });

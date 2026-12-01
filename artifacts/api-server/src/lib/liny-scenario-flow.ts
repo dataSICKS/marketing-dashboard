@@ -46,6 +46,98 @@ export const BRANCH_CHOICES: Readonly<Record<"q1" | "q2" | "q3", readonly string
 /** Day0の診断結果タイプ。Q1の回答で決まる（配信ログの「0日目 - 診断結果（A：磨き残しタイプ）」と対応）。 */
 export const RESULT_TYPES: readonly string[] = ["A：磨き残しタイプ", "B：歯ぐきケアタイプ", "C：ラクしたいタイプ", "D：しっかり派タイプ"];
 
+/**
+ * 配信URL名の `content` → 分岐の選択肢（LINYのタグ名）。
+ * `liny-scenario.ts` の BRANCH_MAPPINGS と同じ対応を、引きやすい向きにしたもの。
+ * Day0の診断結果も同じ content を使う（`0d_result_磨き残し対策_shindan`）。
+ */
+export const CONTENT_TO_CHOICE: Readonly<Record<"q1" | "q2" | "q3", Readonly<Record<string, string>>>> = {
+  q1: {
+    "磨き残し対策": "磨き残し対策",
+    "歯茎ケア": "力を入れすぎない歯磨き",
+    "ラクしたい": "ラクに続ける歯磨き",
+    "しっかり派": "歯ブラシ交換習慣",
+  },
+  q2: {
+    "力入りすぎ": "力を入れて磨いてしまう",
+    "丁寧不安": "ちゃんと磨けているか不安",
+    "ラクしたい": "時間をかけない",
+    "特になし": "意識したことがない",
+  },
+  // ⚠️ q3は識別子の番号順と選択肢の並びが一致しない。番号ではなく content で引くこと。
+  q3: {
+    "毛先広がり": "毛先が開いて",
+    "交換時期忘れ": "覚えてない",
+    "同じ歯ブラシ": "2〜3ヶ月",
+    "交換サイン": "1ヶ月",
+  },
+} as const;
+
+/** 配信URLのマスタ1行。`line_url_master` から来る。 */
+export interface UrlMasterRow {
+  identifier: string;
+  /** 例 `20d_q3_毛先広がり_shindan` */
+  messagePack: string | null;
+}
+
+export interface DerivedIdentifiers {
+  byNode: Record<string, string[]>;
+  /** リッチメニューのURL。工程の配信ではないので別枠にする */
+  richMenu: { day: number; identifier: string }[];
+  /** どの工程にも割り当てられなかった `_shindan` のURL */
+  unmatched: string[];
+}
+
+const PACK = /^(\d+)d_(all|q1|q2|q3|result)_(.+)_shindan$/;
+
+/**
+ * 配信URLのマスタから、工程 → 識別子の対応を作る。
+ *
+ * **ハードコードしない。** シートにURLが足されたら自動で増える。
+ * アマギフ経路は通常経路と同じURLを使う（Figmaで「通常経路と同じ」と書かれている工程）ため、
+ * 同じ識別子を両方に割り当てる。**クリックとCVは2経路の合計になり、経路別には割れない。**
+ */
+export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentifiers {
+  const byNode: Record<string, string[]> = {};
+  const richMenu: { day: number; identifier: string }[] = [];
+  const unmatched: string[] = [];
+  const nodeIds = new Set(FLOW_NODES.map((n) => n.id));
+
+  const push = (id: string, identifier: string) => {
+    if (!nodeIds.has(id)) return false;
+    (byNode[id] ??= []).push(identifier);
+    return true;
+  };
+
+  for (const row of rows) {
+    const match = PACK.exec((row.messagePack ?? "").trim());
+    if (!match) continue;
+    const day = Number(match[1]);
+    const branch = match[2] as "all" | "q1" | "q2" | "q3" | "result";
+    const content = match[3];
+
+    if (content === "リッチメニュー") {
+      richMenu.push({ day, identifier: row.identifier });
+      continue;
+    }
+    if (branch === "all") {
+      const ok = push(`normal-d${day}`, row.identifier);
+      // アマギフ経路にも同じ工程があるなら同じURLを使っている
+      push(`amagift-d${day}`, row.identifier);
+      if (!ok) unmatched.push(row.identifier);
+      continue;
+    }
+    // result はDay0の診断結果。分岐の根拠はQ1なので同じ対応表を使う
+    const question = branch === "result" ? "q1" : branch;
+    const choice = CONTENT_TO_CHOICE[question][content];
+    const index = choice ? BRANCH_CHOICES[question].indexOf(choice) : -1;
+    if (index < 0 || !push(`normal-d${day}-${question}-${index + 1}`, row.identifier)) {
+      unmatched.push(row.identifier);
+    }
+  }
+  return { byNode, richMenu, unmatched };
+}
+
 interface StepSpec {
   day: number;
   branch: FlowNode["branch"];
@@ -132,6 +224,16 @@ export interface FriendChoices {
 /** 工程 → ECforceの識別子。LINYに計測URLを登録したら埋める。空なら「未計測」。 */
 export type IdentifierMap = Readonly<Record<string, readonly string[]>>;
 
+export interface RouteSummary {
+  route: FlowRoute;
+  /** シナリオを開始した人数。工程の分母の上限 */
+  started: number;
+  /** うち診断の分岐が決まっている人数（Q1に回答済み）。アマギフ経路は分岐が無いので started と同じ */
+  branched: number;
+  /** branched / started。回答していない人は分岐のある工程の分母に入らない */
+  branchRate: number | null;
+}
+
 export interface FlowNodeMetrics extends FlowNode {
   /** ⚠️ 理論値。シナリオ開始からday日が経過し、分岐条件にも合う人数 */
   reached: number;
@@ -159,6 +261,38 @@ const DAY_MS = 86400000;
  * **`measured: false` の工程は「0件」ではなく「測れていない」。** 画面で区別すること。
  * 計測URLとして登録されていないURLはLINYのログに出ないため、クリックが実際にあっても0になる。
  */
+/**
+ * 経路ごとの開始人数と、診断に回答した人数。
+ *
+ * **分岐のある工程の分母は「回答した人」だけになる。** 開始しただけで診断に答えていない人は
+ * どの分岐にも入らないので、工程の数字を足しても開始人数には届かない。
+ * 画面に両方出さないと「なぜ減っているのか」が分からなくなる。
+ */
+export function routeSummaries(
+  starts: readonly ScenarioStart[],
+  choices: readonly FriendChoices[],
+): RouteSummary[] {
+  const answered = new Set(choices.filter((c) => c.q1).map((c) => c.friendId));
+  const byRoute: Record<FlowRoute, Set<number>> = { normal: new Set(), amagift: new Set() };
+  for (const start of starts) {
+    if (start.scenarioName === SCENARIO_NORMAL) byRoute.normal.add(start.friendId);
+    else if (start.scenarioName === SCENARIO_AMAGIFT) byRoute.amagift.add(start.friendId);
+  }
+  return (["normal", "amagift"] as const).map((route) => {
+    const members = byRoute[route];
+    // アマギフ経路は診断に入らないので分岐の概念が無い
+    const branched = route === "amagift"
+      ? members.size
+      : [...members].filter((id) => answered.has(id)).length;
+    return {
+      route,
+      started: members.size,
+      branched,
+      branchRate: members.size ? branched / members.size : null,
+    };
+  });
+}
+
 export function flowMetrics(options: {
   starts: readonly ScenarioStart[];
   choices: readonly FriendChoices[];
