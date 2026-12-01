@@ -7,6 +7,7 @@
  */
 import type { LinyScenarioCount } from "./linyScenarioCount";
 import type { LinyScenarioFlowNode } from "./linyScenarioFlowNode";
+import type { LinyScenarioFlowResponseBlockCohortsItem } from "./linyScenarioFlowResponseBlockCohortsItem";
 import type { LinyScenarioFlowResponseRichMenuItem } from "./linyScenarioFlowResponseRichMenuItem";
 import type { LinyScenarioFlowResponseRouteSummariesItem } from "./linyScenarioFlowResponseRouteSummariesItem";
 
@@ -15,6 +16,8 @@ export interface LinyScenarioFlowResponse {
   normalDays: number[];
   amagiftDays: number[];
   routeSummaries: LinyScenarioFlowResponseRouteSummariesItem[];
+  /** Block rate by friend-add week; denominator differs per window */
+  blockCohorts: LinyScenarioFlowResponseBlockCohortsItem[];
   scenarioCounts: LinyScenarioCount[];
   /** Rich-menu URLs; not a scenario delivery, shown separately */
   richMenu: LinyScenarioFlowResponseRichMenuItem[];

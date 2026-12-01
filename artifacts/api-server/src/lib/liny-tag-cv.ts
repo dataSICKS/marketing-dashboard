@@ -384,3 +384,98 @@ export function fromTouchpointPasses(passes: readonly TouchpointPassRow[]): TagE
     attachedAt: pass.passedAt,
   }));
 }
+
+/**
+ * 友だち追加コホート別のブロック率。
+ *
+ * **`is_blocked` のスナップショットでは出せない。** ブロック日時が要る
+ * （`liny_friend_event` の `block`。トーク履歴の `【ブロックされました】` 由来）。
+ *
+ * **窓ごとに分母を変える。** 追加から7日しか経っていない人を30日窓の分母に入れると、
+ * ブロックする時間が無い人で薄まって率が下がり、「最近のコホートは良い」という嘘が出る。
+ */
+export interface BlockWindow {
+  days: number;
+  /** 窓の日数ぶん経過した人数。**率の分母はこちら** */
+  matured: number;
+  blocked: number;
+  rate: number | null;
+  /** そのコホート全員が窓を満了しているか。false なら数字はまだ増える */
+  complete: boolean;
+}
+
+export interface BlockCohortRow {
+  /** 月なら `2026-11`、週なら週初（月曜）の `2026-11-24` */
+  cohort: string;
+  friends: number;
+  windows: BlockWindow[];
+}
+
+/** 月曜始まりの週初（JST）。 */
+export function jstWeekStart(iso: string): string {
+  const day = jstDate(iso);
+  if (!day) return "";
+  const time = Date.parse(`${day}T00:00:00Z`);
+  const weekday = new Date(time).getUTCDay();       // 0=日
+  const back = (weekday + 6) % 7;                   // 月曜まで戻す日数
+  return new Date(time - back * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function blockCohorts(
+  friends: readonly FriendRow[],
+  blocks: readonly { friendId: number; blockedAt: string }[],
+  options: { grain: "month" | "week"; windows: readonly number[]; asOf: string },
+): BlockCohortRow[] {
+  const { grain, windows, asOf } = options;
+  const limit = Date.parse(asOf);
+
+  // 同じ友だちが複数回ブロックしていても最初だけ数える
+  const first = new Map<number, number>();
+  for (const block of blocks) {
+    const at = Date.parse(block.blockedAt);
+    if (Number.isNaN(at)) continue;
+    const held = first.get(block.friendId);
+    if (held === undefined || at < held) first.set(block.friendId, at);
+  }
+
+  const buckets = new Map<string, { friends: number; windows: { matured: number; blocked: number; complete: boolean }[] }>();
+  for (const friend of friends) {
+    const added = Date.parse(friend.createdAt);
+    if (Number.isNaN(added)) continue;
+    const key = grain === "month" ? jstMonth(friend.createdAt) : jstWeekStart(friend.createdAt);
+    const row = buckets.get(key) ?? {
+      friends: 0,
+      windows: windows.map(() => ({ matured: 0, blocked: 0, complete: true })),
+    };
+    row.friends += 1;
+    const blockedAt = first.get(friend.friendId);
+    windows.forEach((days, index) => {
+      const slot = row.windows[index];
+      if (added + days * DAY_MS <= limit) {
+        slot.matured += 1;
+        // 即ブロックは追加と同時刻になり差がわずかにマイナスへ振れる。0に寄せる。
+        if (blockedAt !== undefined && Math.max(0, (blockedAt - added) / DAY_MS) <= days) slot.blocked += 1;
+      } else {
+        slot.complete = false;
+      }
+    });
+    buckets.set(key, row);
+  }
+
+  return [...buckets.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([cohort, row]) => ({
+      cohort,
+      friends: row.friends,
+      windows: windows.map((days, index) => {
+        const slot = row.windows[index];
+        return {
+          days,
+          matured: slot.matured,
+          blocked: slot.blocked,
+          rate: slot.matured ? slot.blocked / slot.matured : null,
+          complete: slot.complete,
+        };
+      }),
+    }));
+}

@@ -1328,7 +1328,7 @@ components:
 
     LinyScenarioFlowNode:
       type: object
-      required: [id, day, route, branch, label, column, reached, pending, clicks, clickFriends, cv, identifiers, measured]
+      required: [id, day, route, branch, label, column, reached, pending, clicks, clickFriends, cv, identifiers, measured, blocked]
       properties:
         id: { type: string }
         day: { type: integer }
@@ -1349,6 +1349,8 @@ components:
           type: array
           items: { type: string }
         measured: { type: boolean, description: "False means not measured, not zero" }
+        blocked: { type: integer, description: "Reached this step and left before the next one" }
+        blockRate: { type: number, nullable: true }
     LinyScenarioCount:
       type: object
       required: [name, event, count]
@@ -1358,7 +1360,7 @@ components:
         count: { type: integer }
     LinyScenarioFlowResponse:
       type: object
-      required: [nodes, normalDays, amagiftDays, routeSummaries, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
+      required: [nodes, normalDays, amagiftDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
       properties:
         nodes:
           type: array
@@ -1379,6 +1381,26 @@ components:
               started: { type: integer, description: Friends who started the scenario }
               branched: { type: integer, description: Of those, how many answered the diagnostic }
               branchRate: { type: number, nullable: true }
+        blockCohorts:
+          type: array
+          description: Block rate by friend-add week; denominator differs per window
+          items:
+            type: object
+            required: [cohort, friends, windows]
+            properties:
+              cohort: { type: string }
+              friends: { type: integer }
+              windows:
+                type: array
+                items:
+                  type: object
+                  required: [days, matured, blocked, complete]
+                  properties:
+                    days: { type: integer }
+                    matured: { type: integer }
+                    blocked: { type: integer }
+                    rate: { type: number, nullable: true }
+                    complete: { type: boolean }
         scenarioCounts:
           type: array
           items: { $ref: "#/components/schemas/LinyScenarioCount" }

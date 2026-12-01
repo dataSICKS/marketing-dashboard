@@ -91,6 +91,8 @@ export * from "./linyScenarioFlowNode";
 export * from "./linyScenarioFlowNodeBranch";
 export * from "./linyScenarioFlowNodeRoute";
 export * from "./linyScenarioFlowResponse";
+export * from "./linyScenarioFlowResponseBlockCohortsItem";
+export * from "./linyScenarioFlowResponseBlockCohortsItemWindowsItem";
 export * from "./linyScenarioFlowResponseRichMenuItem";
 export * from "./linyScenarioFlowResponseRouteSummariesItem";
 export * from "./linyScenarioFlowResponseRouteSummariesItemRoute";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   jstDate, jstMonth, firstAttachment, lagDays, tagProfile, lagDistribution,
-  cohortCvr, pivotCvr, branchCvr, fromTouchpointPasses,
+  cohortCvr, pivotCvr, branchCvr, fromTouchpointPasses, blockCohorts, jstWeekStart,
 } from "./liny-tag-cv.ts";
 
 const CV = 10767081;      // 購入完了
@@ -226,4 +226,73 @@ test("流入経路の通過をそのまま既存の計算に通せる", () => {
   assert.equal(profile.holders, 1);
   assert.equal(profile.medianLagDays, 25);
   assert.equal(profile.kind, "event");
+});
+
+// --- コホート別ブロック率 ---
+const block = (friendId, blockedAt) => ({ friendId, blockedAt });
+
+test("週初は月曜に寄せる（JST）", () => {
+  // 施策開始の 2026-11-24 は**火曜**。その週の月曜は 11-23
+  assert.equal(jstWeekStart("2026-11-23T00:00:00Z"), "2026-11-23"); // 月曜はそのまま
+  assert.equal(jstWeekStart("2026-11-24T00:00:00Z"), "2026-11-23"); // 火曜
+  assert.equal(jstWeekStart("2026-11-29T00:00:00Z"), "2026-11-23"); // 日曜 → 同じ週
+  assert.equal(jstWeekStart("2026-11-30T00:00:00Z"), "2026-11-30"); // 次の月曜
+  // UTC 15:00 は翌日のJST。週も繰り上がる
+  assert.equal(jstWeekStart("2026-11-29T15:00:00Z"), "2026-11-30");
+});
+
+test("窓ごとに分母を変える。満了していない窓は率を出さない", () => {
+  const friends = [
+    friend(1, "2026-09-01T00:00:00Z"), friend(2, "2026-09-02T00:00:00Z"),
+    friend(3, "2026-11-29T00:00:00Z"),
+  ];
+  const blocks = [block(1, "2026-09-01T06:00:00Z")];  // 当日ブロック
+  const rows = blockCohorts(friends, blocks, {
+    grain: "month", windows: [1, 7, 30], asOf: "2026-12-01T00:00:00Z",
+  });
+  const sep = rows.find((r) => r.cohort === "2026-09");
+  assert.deepEqual(sep.windows.map((w) => [w.days, w.matured, w.blocked]), [[1, 2, 1], [7, 2, 1], [30, 2, 1]]);
+  assert.equal(sep.windows[0].rate, 0.5);
+  assert.ok(sep.windows.every((w) => w.complete));
+
+  const nov = rows.find((r) => r.cohort === "2026-11");
+  assert.equal(nov.friends, 1);
+  assert.equal(nov.windows[0].matured, 1);          // 1日窓は満了
+  assert.equal(nov.windows[2].matured, 0);          // 30日窓はまだ
+  assert.equal(nov.windows[2].rate, null);
+  assert.equal(nov.windows[2].complete, false);
+});
+
+test("即ブロック（追加と同時刻）を当日に数える", () => {
+  // 実データでは追加日時との差が -0.00日 になる。マイナスを捨てると当日が過少になる
+  const friends = [friend(1, "2026-09-01T10:00:00.500Z")];
+  const blocks = [block(1, "2026-09-01T10:00:00.000Z")];
+  const [row] = blockCohorts(friends, blocks, { grain: "month", windows: [1], asOf: "2026-12-01T00:00:00Z" });
+  assert.equal(row.windows[0].blocked, 1);
+});
+
+test("窓を越えたブロックは数えない", () => {
+  const friends = [friend(1, "2026-09-01T00:00:00Z")];
+  const blocks = [block(1, "2026-09-20T00:00:00Z")];   // 19日後
+  const [row] = blockCohorts(friends, blocks, { grain: "month", windows: [7, 30], asOf: "2026-12-01T00:00:00Z" });
+  assert.equal(row.windows[0].blocked, 0);
+  assert.equal(row.windows[1].blocked, 1);
+});
+
+test("同じ友だちが複数回ブロックしていても1回だけ数える", () => {
+  const friends = [friend(1, "2026-09-01T00:00:00Z")];
+  const blocks = [block(1, "2026-09-10T00:00:00Z"), block(1, "2026-09-02T00:00:00Z")];
+  const [row] = blockCohorts(friends, blocks, { grain: "month", windows: [30], asOf: "2026-12-01T00:00:00Z" });
+  assert.equal(row.windows[0].blocked, 1);
+  // 初回(9/2)を使うので7日窓にも入る
+  const [w7] = blockCohorts(friends, blocks, { grain: "month", windows: [7], asOf: "2026-12-01T00:00:00Z" });
+  assert.equal(w7.windows[0].blocked, 1);
+});
+
+test("週別でも集計できる", () => {
+  const friends = [friend(1, "2026-11-24T00:00:00Z"), friend(2, "2026-11-26T00:00:00Z"),
+                   friend(3, "2026-12-01T00:00:00Z")];
+  const rows = blockCohorts(friends, [], { grain: "week", windows: [1], asOf: "2026-12-02T00:00:00Z" });
+  // 11/24(火)と11/26(木)は同じ週(月曜=11/23)、12/01(火)は次の週(月曜=11/30)
+  assert.deepEqual(rows.map((r) => [r.cohort, r.friends]), [["2026-11-23", 2], ["2026-11-30", 1]]);
 });

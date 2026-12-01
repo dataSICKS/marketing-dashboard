@@ -234,6 +234,11 @@ export interface RouteSummary {
   branchRate: number | null;
 }
 
+export interface BlockEvent {
+  friendId: number;
+  blockedAt: string;
+}
+
 export interface FlowNodeMetrics extends FlowNode {
   /** ⚠️ 理論値。シナリオ開始からday日が経過し、分岐条件にも合う人数 */
   reached: number;
@@ -251,6 +256,14 @@ export interface FlowNodeMetrics extends FlowNode {
   identifiers: readonly string[];
   /** 識別子が割り当てられているか。false なら クリック・CVは測れていない（0ではない） */
   measured: boolean;
+  /**
+   * この工程からブロックした人数。
+   * **「この工程の配信が原因」ではなく「この工程まで来て、次の工程の前に離脱した」という意味。**
+   * 窓は シナリオ開始 + day日 から、次の工程の day日 まで（最後の工程は以降すべて）。
+   */
+  blocked: number;
+  /** blocked / reached */
+  blockRate: number | null;
 }
 
 const DAY_MS = 86400000;
@@ -300,9 +313,11 @@ export function flowMetrics(options: {
   /** 識別子ごとのCV数（ECforce側） */
   cvByIdentifier: Readonly<Record<string, number>>;
   identifiers: IdentifierMap;
+  /** ブロック日時。工程別の離脱を出すのに使う。省略すると blocked は0になる */
+  blocks?: readonly BlockEvent[];
   asOf: string;
 }): FlowNodeMetrics[] {
-  const { starts, choices, accesses, cvByIdentifier, identifiers, asOf } = options;
+  const { starts, choices, accesses, cvByIdentifier, identifiers, blocks = [], asOf } = options;
   const limit = Date.parse(asOf);
   const choiceOf = new Map(choices.map((c) => [c.friendId, c]));
 
@@ -322,6 +337,23 @@ export function flowMetrics(options: {
     else if (name === SCENARIO_AMAGIFT) byRoute.amagift.push({ friendId, startedAt: at });
   }
 
+  // 同じ友だちが複数回ブロックしていても最初だけ使う（離脱は1回と数える）
+  const firstBlock = new Map<number, number>();
+  for (const block of blocks) {
+    const at = Date.parse(block.blockedAt);
+    if (Number.isNaN(at)) continue;
+    const held = firstBlock.get(block.friendId);
+    if (held === undefined || at < held) firstBlock.set(block.friendId, at);
+  }
+  // 工程の窓の上端 = 次の工程のDay。最後の工程は上限なし
+  const nextDayOf: Record<FlowRoute, Map<number, number>> = { normal: new Map(), amagift: new Map() };
+  for (const route of ["normal", "amagift"] as const) {
+    const days = routeDays(route);
+    days.forEach((day, index) => {
+      nextDayOf[route].set(day, index + 1 < days.length ? days[index + 1] : Number.POSITIVE_INFINITY);
+    });
+  }
+
   const clicksBy = new Map<string, { count: number; friends: Set<number> }>();
   for (const access of accesses) {
     if (!access.identifier) continue;
@@ -333,16 +365,26 @@ export function flowMetrics(options: {
 
   return FLOW_NODES.map((node) => {
     const members = byRoute[node.route];
+    const upper = nextDayOf[node.route].get(node.day) ?? Number.POSITIVE_INFINITY;
     let reached = 0;
     let pending = 0;
+    let blocked = 0;
     for (const member of members) {
       if (node.choice) {
         const held = choiceOf.get(member.friendId);
         const answer = held?.[node.branch as "q1" | "q2" | "q3"];
         if (answer !== node.choice) continue;
       }
-      if (member.startedAt + node.day * DAY_MS <= limit) reached += 1;
-      else pending += 1;
+      if (member.startedAt + node.day * DAY_MS <= limit) {
+        reached += 1;
+        const blockedAt = firstBlock.get(member.friendId);
+        if (blockedAt !== undefined) {
+          const elapsed = (blockedAt - member.startedAt) / DAY_MS;
+          if (elapsed >= node.day && elapsed < upper) blocked += 1;
+        }
+      } else {
+        pending += 1;
+      }
     }
     const ids = identifiers[node.id] ?? [];
     let clicks = 0;
@@ -368,6 +410,8 @@ export function flowMetrics(options: {
       cvrOnReach: reached ? cv / reached : null,
       identifiers: ids,
       measured: ids.length > 0,
+      blocked,
+      blockRate: reached ? blocked / reached : null,
     };
   });
 }

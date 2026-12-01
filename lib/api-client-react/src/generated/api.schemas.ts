@@ -48,6 +48,9 @@ export interface LinyScenarioFlowNode {
   identifiers: string[];
   /** False means not measured, not zero */
   measured: boolean;
+  /** Reached this step and left before the next one */
+  blocked: number;
+  blockRate?: number | null;
 }
 
 export interface LinyScenarioCount {
@@ -73,6 +76,20 @@ export type LinyScenarioFlowResponseRouteSummariesItem = {
   branchRate?: number | null;
 };
 
+export type LinyScenarioFlowResponseBlockCohortsItemWindowsItem = {
+  days: number;
+  matured: number;
+  blocked: number;
+  rate?: number | null;
+  complete: boolean;
+};
+
+export type LinyScenarioFlowResponseBlockCohortsItem = {
+  cohort: string;
+  friends: number;
+  windows: LinyScenarioFlowResponseBlockCohortsItemWindowsItem[];
+};
+
 export type LinyScenarioFlowResponseRichMenuItem = {
   day: number;
   identifier: string;
@@ -83,6 +100,8 @@ export interface LinyScenarioFlowResponse {
   normalDays: number[];
   amagiftDays: number[];
   routeSummaries: LinyScenarioFlowResponseRouteSummariesItem[];
+  /** Block rate by friend-add week; denominator differs per window */
+  blockCohorts: LinyScenarioFlowResponseBlockCohortsItem[];
   scenarioCounts: LinyScenarioCount[];
   /** Rich-menu URLs; not a scenario delivery, shown separately */
   richMenu: LinyScenarioFlowResponseRichMenuItem[];

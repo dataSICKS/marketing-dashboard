@@ -65,6 +65,12 @@ export function FlowCard({ node }: { node: LinyScenarioFlowNode }) {
           note={unmeasured ? undefined : `対配信 ${pct(node.cvrOnReach)}`}
           tone={cvrTone(node)}
         />
+        <Metric
+          label="離脱"
+          value={formatNumber(node.blocked)}
+          note={node.blockRate ? pct(node.blockRate) : undefined}
+          tone={node.blockRate && node.blockRate >= 0.05 ? "text-rose-600 font-semibold" : "text-gray-600"}
+        />
       </div>
       {unmeasured && (
         <div className="mt-1.5 rounded bg-amber-50 px-1.5 py-1 text-[10px] text-amber-700">

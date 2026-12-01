@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow } from "./liny-scenario-flow.js";
+import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent } from "./liny-scenario-flow.js";
+import type { FriendRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
 
 /**
@@ -12,6 +13,8 @@ import { logger } from "./logger.js";
  * - `liny_tag`             … タグ名
  * - `line_url_cv`          … ECforce側の識別子別CV
  * - `line_url_master`      … 配信URLのマスタ。工程と識別子の対応をここから導く
+ * - `liny_friend_event`    … 友だちの追加・ブロック（日時つき）
+ * - `liny_friend`          … 友だちの追加日時。コホートの分母
  */
 
 /** Supabaseは1回のリクエストで1000行までしか返さない。必ずページングする。 */
@@ -55,6 +58,10 @@ export interface LinyFlowSources {
   cvByIdentifier: Record<string, number>;
   /** 配信URLのマスタ。工程への割り当ては deriveIdentifiers が決める */
   urlMaster: UrlMasterRow[];
+  /** ブロック日時。is_blocked のスナップショットでは出せない指標に使う */
+  blocks: BlockEvent[];
+  /** コホートの分母。全友だちの追加日時 */
+  friends: FriendRow[];
   /** どのシナリオが何件あるか。識別子の割り当てがまだでも実態を見せるため */
   scenarioCounts: { name: string; event: string; count: number }[];
 }
@@ -97,10 +104,14 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     byFriend.set(link.friend_id, held);
   }
 
-  const [cvRows, masterRows] = await Promise.all([
+  const [cvRows, masterRows, blockRows, friendRows] = await Promise.all([
     pageAll<{ identifier: string; cv: number }>("line_url_cv", "identifier,cv"),
     pageAll<{ identifier: string; message_pack: string | null }>(
       "line_url_master", "identifier,message_pack"),
+    pageAll<{ friend_id: number; occurred_at: string }>(
+      "liny_friend_event", "friend_id,occurred_at", (q) => q.eq("event", "block")),
+    pageAll<{ friend_id: number; created_at: string; is_blocked: boolean }>(
+      "liny_friend", "friend_id,created_at,is_blocked"),
   ]);
   const cvByIdentifier: Record<string, number> = {};
   for (const row of cvRows) {
@@ -124,6 +135,10 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     choices: [...byFriend.values()],
     cvByIdentifier,
     urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
+    blocks: blockRows.map((b) => ({ friendId: b.friend_id, blockedAt: b.occurred_at })),
+    friends: friendRows.map((f) => ({
+      friendId: f.friend_id, createdAt: f.created_at, isBlocked: f.is_blocked,
+    })),
     scenarioCounts: [...counts.entries()]
       .map(([key, count]) => {
         const [name, event] = key.split("\u0000");

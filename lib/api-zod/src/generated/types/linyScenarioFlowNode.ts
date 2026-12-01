@@ -29,4 +29,7 @@ export interface LinyScenarioFlowNode {
   identifiers: string[];
   /** False means not measured, not zero */
   measured: boolean;
+  /** Reached this step and left before the next one */
+  blocked: number;
+  blockRate?: number | null;
 }

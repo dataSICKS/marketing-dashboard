@@ -749,6 +749,10 @@ export const GetLinyScenarioFlowResponse = zod.object({
       cvrOnReach: zod.number().nullish(),
       identifiers: zod.array(zod.string()),
       measured: zod.boolean().describe("False means not measured, not zero"),
+      blocked: zod
+        .number()
+        .describe("Reached this step and left before the next one"),
+      blockRate: zod.number().nullish(),
     }),
   ),
   normalDays: zod.array(zod.number()),
@@ -761,6 +765,23 @@ export const GetLinyScenarioFlowResponse = zod.object({
       branchRate: zod.number().nullish(),
     }),
   ),
+  blockCohorts: zod
+    .array(
+      zod.object({
+        cohort: zod.string(),
+        friends: zod.number(),
+        windows: zod.array(
+          zod.object({
+            days: zod.number(),
+            matured: zod.number(),
+            blocked: zod.number(),
+            rate: zod.number().nullish(),
+            complete: zod.boolean(),
+          }),
+        ),
+      }),
+    )
+    .describe("Block rate by friend-add week; denominator differs per window"),
   scenarioCounts: zod.array(
     zod.object({
       name: zod.string(),
