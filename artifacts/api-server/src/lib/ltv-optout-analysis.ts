@@ -84,7 +84,8 @@ export function analyzeOptoutTiming(
     }
   }
   /**
-   * 配信対象顧客ベースの解除率。**これが「メルマガ解除分析」として素直な率。**
+   * 互換性のため残している旧・全体集計。期間条件や配信と解除の前後関係を
+   * 揃えていないので、画面のKPIには使わない。表示は下の deliveryFunnel を使う。
    *
    * 分母は配信履歴に1件以上ある顧客だけ。配信していない相手の解除は分子からも外れる
    * （別経路で解除した人・そもそも配信対象でない人を混ぜると率の意味が無くなる）。
@@ -97,6 +98,46 @@ export function analyzeOptoutTiming(
   let deliveryTargetOptouts = 0;
   for (const code of events.keys()) if (deliveredCustomers.has(code)) deliveryTargetOptouts += 1;
   const deliveryTargetCustomers = deliveredCustomers.size;
+
+  // The displayed funnel has one recipient cohort and one observation window.
+  // Keep legacy global summary fields above for API compatibility, but never
+  // mix them with filtered purchase-linked opt-outs in the displayed KPI.
+  const funnelFrom = filters.optoutFrom ?? mail.from;
+  const funnelTo = filters.optoutTo ?? [mail.to, optoutDates.at(-1) ?? null]
+    .filter((date): date is string => !!date).sort().at(-1) ?? null;
+  const firstDeliveries = new Map<string, string>();
+  if (mail.available) {
+    for (const event of mail.rows) {
+      const code = event.customerCode.trim();
+      const date = normalizeAnalysisDate(event.date);
+      if (!code || !date || (funnelFrom && date < funnelFrom) || (funnelTo && date > funnelTo)) continue;
+      if (filters.customerCode && !code.includes(filters.customerCode.trim())) continue;
+      if (filters.monthFrom || filters.monthTo) {
+        const month = customers.get(code)?.firstMonth;
+        if (!month || (filters.monthFrom && month < filters.monthFrom) || (filters.monthTo && month > filters.monthTo)) continue;
+      }
+      const previous = firstDeliveries.get(code);
+      if (!previous || date < previous) firstDeliveries.set(code, date);
+    }
+  }
+  let funnelOptouts = 0;
+  let funnelSameDay = 0;
+  for (const [code, firstDelivery] of firstDeliveries) {
+    // Fix the FIRST eligible event before counting: do not skip an ambiguous
+    // same-day opt-out and promote a later re-opt-out to a confirmed conversion.
+    const firstOptout = [...(events.get(code) ?? [])].filter((date) => date >= firstDelivery).sort()[0];
+    if (!firstOptout || (funnelTo && firstOptout > funnelTo)) continue;
+    if (firstOptout === firstDelivery) funnelSameDay++;
+    else funnelOptouts++;
+  }
+  const deliveryFunnel = {
+    available: mail.available,
+    from: funnelFrom, to: funnelTo,
+    recipients: mail.available ? firstDeliveries.size : null,
+    optedOut: mail.available ? funnelOptouts : null,
+    sameDayUnknown: mail.available ? funnelSameDay : null,
+    rate: mail.available && firstDeliveries.size ? funnelOptouts / firstDeliveries.size : null,
+  };
 
   let unmatchedOptoutCustomers = 0, unknownPurchaseMonthCustomers = 0, beforePurchaseOnlyCustomers = 0;
   const matched: LtvOptoutCustomer[] = [];
@@ -203,6 +244,7 @@ export function analyzeOptoutTiming(
       deliveryTargetCustomers, deliveryTargetOptouts,
       deliveryTargetOptoutRate: deliveryTargetCustomers ? deliveryTargetOptouts / deliveryTargetCustomers : null,
     },
+    deliveryFunnel,
     purchaseMonthCohorts,
     monthDistribution: [...monthCounts].sort(([a], [b]) => a - b)
       .map(([monthIndex, count]) => ({ monthIndex, count, share: share(count) })),
@@ -213,7 +255,8 @@ export function analyzeOptoutTiming(
       "顧客番号で結合し、顧客1人を1件として集計します。複数定期がある顧客は全経路データ内の最も早い初回購入月を使います。2026年以前を含む生涯初回購入とは限りません。",
       "初回購入月を1ヶ月目とする暦月差です。同じ月の解除は1ヶ月目、翌月は2ヶ月目です。初回月以降の最初の解除だけを選び、その後に絞り込みます。",
       "オプトアウト日は日次の状態変化から推定した日付で、操作日時ではありません。初回購入月と同月内の購入・解除の前後関係も不明です。",
-      "割合の分母は絞り込み後の解除顧客数です。未解除顧客を含む解除率や、メールが解除を引き起こした割合ではありません。",
+      "月数分布・確認配信数分布の割合の分母は絞り込み後の購入照合済み解除顧客数です。これらの分布は未解除顧客を含む解除率ではありません。",
+      "上部KPIは同一期間に配信完了したユニーク顧客を分母とし、その期間の初回配信以降で最初に確認された解除が翌日以降かつ期間内の顧客を分子にします。初回購入月を指定した場合だけ分母・分子をともに該当購入顧客へ限定します。同日の解除は前後不明のため分子に含めません。メールとの因果関係や、期間終了後の反応を表す値ではありません。",
       "メールは配信方法が「メール」かつ配信ステータス「完了」の記録だけを数えます。配信不可・スキップは除外します。受信箱への実到達を保証する値ではありません。",
       "確認通数は、確認できる配信履歴の開始から推定解除日の前日までの記録数で、購入後のみに限定していません。解除日当日の配信は前後不明のため別表示です。",
       "配信履歴は全期間・全シナリオの網羅性を確認できません。累計何通目かは全顧客で判定不可です。事前の配信記録が無い顧客も0通とは表示しません。",

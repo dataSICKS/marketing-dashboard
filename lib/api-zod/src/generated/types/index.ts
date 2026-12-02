@@ -104,6 +104,7 @@ export * from "./ltvDataResponseDataset";
 export * from "./ltvDataResponseSplitBy";
 export * from "./ltvDatasetOption";
 export * from "./ltvDatasetOptionValue";
+export * from "./ltvDeliveryFunnel";
 export * from "./ltvFiltersResponse";
 export * from "./ltvFiltersResponseDataset";
 export * from "./ltvMetrics";

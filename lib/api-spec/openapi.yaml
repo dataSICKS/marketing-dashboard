@@ -1715,14 +1715,28 @@ components:
           type: string
           enum: [history_incomplete, same_day_only, outside_period, no_matching_history, unavailable]
 
+    LtvDeliveryFunnel:
+      type: object
+      required: [available, from, to, recipients, optedOut, sameDayUnknown, rate]
+      properties:
+        available: { type: boolean }
+        from: { type: [string, "null"], description: Inclusive start for both delivery and opt-out events }
+        to: { type: [string, "null"], description: Inclusive end for both delivery and opt-out events }
+        recipients: { type: [integer, "null"], description: Distinct completed-email recipients in the selected period and optional purchase cohort; null if mail is unavailable }
+        optedOut: { type: [integer, "null"], description: Among recipients, first recorded opt-out on or after their first delivery in this period is strictly later and within the selected period }
+        sameDayUnknown: { type: [integer, "null"], description: Recipients whose first eligible opt-out is on their first delivery day; included in recipients but not optedOut because ordering is unknown }
+        rate: { type: [number, "null"], description: optedOut divided by recipients; null if unavailable or zero denominator; observed association not causal attribution }
+
     LtvOptoutAnalysis:
       type: object
-      required: [sources, summary, purchaseMonthCohorts, monthDistribution, mailDistribution, customers, page, pageSize, totalPages, notes]
+      required: [sources, summary, deliveryFunnel, purchaseMonthCohorts, monthDistribution, mailDistribution, customers, page, pageSize, totalPages, notes]
       properties:
         sources:
           $ref: "#/components/schemas/LtvOptoutSources"
         summary:
           $ref: "#/components/schemas/LtvOptoutSummary"
+        deliveryFunnel:
+          $ref: "#/components/schemas/LtvDeliveryFunnel"
         purchaseMonthCohorts:
           type: array
           description: Cohort by first purchase month; denominator is every purchaser of that month

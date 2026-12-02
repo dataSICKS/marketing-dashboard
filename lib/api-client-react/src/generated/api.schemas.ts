@@ -351,6 +351,40 @@ export interface LtvOptoutCustomer {
   mailStatus: LtvOptoutCustomerMailStatus;
 }
 
+export interface LtvDeliveryFunnel {
+  available: boolean;
+  /**
+   * Inclusive start for both delivery and opt-out events
+   * @nullable
+   */
+  from: string | null;
+  /**
+   * Inclusive end for both delivery and opt-out events
+   * @nullable
+   */
+  to: string | null;
+  /**
+   * Distinct completed-email recipients in the selected period and optional purchase cohort; null if mail is unavailable
+   * @nullable
+   */
+  recipients: number | null;
+  /**
+   * Among recipients
+   * @nullable
+   */
+  optedOut: number | null;
+  /**
+   * Recipients whose first eligible opt-out is on their first delivery day; included in recipients but not optedOut because ordering is unknown
+   * @nullable
+   */
+  sameDayUnknown: number | null;
+  /**
+   * optedOut divided by recipients; null if unavailable or zero denominator; observed association not causal attribution
+   * @nullable
+   */
+  rate: number | null;
+}
+
 export type LtvOptoutAnalysisPurchaseMonthCohortsItem = {
   month: string;
   purchasers: number;
@@ -364,6 +398,7 @@ export type LtvOptoutAnalysisPurchaseMonthCohortsItem = {
 export interface LtvOptoutAnalysis {
   sources: LtvOptoutSources;
   summary: LtvOptoutSummary;
+  deliveryFunnel: LtvDeliveryFunnel;
   /** Cohort by first purchase month; denominator is every purchaser of that month */
   purchaseMonthCohorts: LtvOptoutAnalysisPurchaseMonthCohortsItem[];
   monthDistribution: LtvOptoutMonthBucket[];

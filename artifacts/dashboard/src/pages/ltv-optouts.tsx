@@ -185,10 +185,10 @@ export default function LtvOptoutsPage() {
             aria-label="分析の絞り込み条件" data-testid="optout-filters">
             <div className="mb-4">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold text-gray-900">購入顧客・初回購入月コホート分析</h2>
+                <h2 className="text-sm font-bold text-gray-900">配信・解除の分析条件</h2>
                 <ScopeBadge filtered />
               </div>
-              <p className="mt-1 text-xs leading-5 text-gray-500">以下の条件は、このタブの解除顧客のKPI・購入から解除までのグラフ・初回購入月コホートに自動反映されます。他のタブには反映されません。</p>
+              <p className="mt-1 text-xs leading-5 text-gray-500">KPIは期間内に配信された顧客が対象です。初回購入月を指定した場合は、分母・分子ともその購入顧客に限定します。下の購入分析は、解除推定日で期間を絞り込みます。他のタブには反映されません。</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3">
             <Field label="初回購入月（観測上）">
@@ -204,10 +204,10 @@ export default function LtvOptoutsPage() {
                 />
               </div>
             </Field>
-            <Field label="解除推定日">
+            <Field label="集計期間（配信・解除）">
               <div className="w-full min-w-0" data-testid="picker-optout-date">
                 <EfoDateRangePicker
-                  ariaLabel="解除推定日の期間"
+                  ariaLabel="配信・解除の集計期間"
                   accentColor="#D97706"
                   value={toOptoutCalendarRange(filters.optoutFrom, filters.optoutTo)}
                   onChange={(range) => {
@@ -290,7 +290,7 @@ function SourceDiagnostics({ summary: s }: { summary: LtvOptoutAnalysis["summary
       </dl>
       <p className="mt-3 text-[11px] leading-5 text-gray-500">
         件数は顧客単位です。「購入顧客」と「解除顧客」は母集団が違うので、この2つを割っても解除率にはなりません。
-        解除率は上部の<strong>「配信対象のオプトアウト率」</strong>（分母＝配信履歴にいる顧客）を見てください。
+        解除率は上部の<strong>「配信後の解除率」</strong>（同じ対象・期間の配信顧客と解除顧客から算出）を見てください。
       </p>
     </section>
   );
@@ -308,34 +308,54 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Results({ data, fetching, onReset, hasFilters }: {
   data: LtvOptoutAnalysis; fetching: boolean; onReset: () => void; hasFilters: boolean;
 }) {
-  const { sources: src, summary: s } = data;
+  const { sources: src, summary: s, deliveryFunnel: funnel } = data;
   const empty = s.analyzedCustomers === 0;
+  const limitedObservation = src.mailAvailable && !!funnel && (
+    (!!funnel.from && ((!!src.mailFrom && funnel.from < src.mailFrom) || (!!src.optoutFrom && funnel.from < src.optoutFrom))) ||
+    (!!funnel.to && ((!!src.mailTo && funnel.to > src.mailTo) || (!!src.optoutTo && funnel.to > src.optoutTo)))
+  );
   return (
     <div className={`flex flex-col gap-4 md:gap-5 transition-opacity ${fetching ? "opacity-60" : ""}`} aria-busy={fetching}>
       {!src.mailAvailable && (
         <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 px-4 py-3 text-xs leading-5 text-red-700" style={{ border: "1px solid #FECACA" }} data-testid="alert-mail-unavailable">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <div>配信履歴を取得できませんでした。初回購入からの月数の分析は利用できますが、解除前の配信数はすべて「判定不可」です。
+          <div>配信履歴を取得できませんでした。配信対象顧客数・配信後の解除顧客数・解除率は判定できません。初回購入からの月数の分析は利用できます。
             {src.mailError && <span className="block break-all text-red-600/80">詳細: {src.mailError}</span>}</div>
         </div>
       )}
 
-      {/* KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4" data-testid="optout-kpis">
-        <Kpi label="分析対象の解除顧客" value={formatNumber(s.analyzedCustomers)} unit="人" accent sub={`条件適用前の照合済み ${formatNumber(s.matchedCustomers)} 人`} testId="kpi-analyzed" />
-        <Kpi label="解除前日までに配信記録あり" value={formatNumber(s.observedMailCustomers)} unit="人" sub="取得できた履歴の範囲内" testId="kpi-observed-mail" />
-        <Kpi label="解除当日の配信記録あり" value={formatNumber(s.sameDayMailCustomers)} unit="人" sub="解除との前後は不明" testId="kpi-same-day" />
-        <Kpi label="配信対象のオプトアウト率"
-          value={s.deliveryTargetOptoutRate === null || s.deliveryTargetOptoutRate === undefined
-            ? "—" : `${(s.deliveryTargetOptoutRate * 100).toFixed(2)}%`}
-          unit=""
-          sub={`${formatNumber(s.deliveryTargetOptouts)} / ${formatNumber(s.deliveryTargetCustomers)} 人・全体集計`}
-          testId="kpi-delivery-optout-rate" />
-      </div>
+      <section className="space-y-3" aria-label="配信から解除までの集計" data-testid="optout-kpis">
+        {limitedObservation && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800" data-testid="funnel-coverage-warning">
+            指定期間が履歴の収録範囲を超えているため、取得できた記録内の参考値です。0人・0%でも、期間全体で解除がなかったとは判断できません。
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+          <span className="font-semibold text-gray-700">配信対象 → 配信後の解除 → 解除率</span>
+          <ScopeBadge filtered />
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+          <Kpi label="① 配信対象顧客" value={funnel?.recipients == null ? "—" : formatNumber(funnel.recipients)} unit="人"
+            sub="期間内に配信完了した顧客・重複なし" testId="kpi-delivery-recipients" />
+          <Kpi label="② うち、配信後に解除した顧客" value={funnel?.optedOut == null ? "—" : formatNumber(funnel.optedOut)} unit="人"
+            sub="①のうち、同じ期間内に配信翌日以降の解除を確認" testId="kpi-delivery-optouts" />
+          <Kpi label="③ 配信後の解除率（確認分）" value={funnel?.rate == null ? "—" : `${(funnel.rate * 100).toFixed(2)}%`} unit="" accent
+            sub={funnel?.recipients == null ? "配信履歴を取得できないため判定不可"
+              : funnel.recipients === 0 ? "配信対象が0人のため算出できません"
+              : `${formatNumber(funnel.optedOut ?? 0)} 人 ÷ ${formatNumber(funnel.recipients)} 人（② ÷ ①）`}
+            testId="kpi-delivery-optout-rate" />
+        </div>
+        <div className="text-[11px] leading-5 text-gray-500" data-testid="delivery-funnel-definition">
+          <p>同じ対象・期間で集計しています。解除は期間内の初回配信以降で最初に確認された解除です。
+            {funnel?.sameDayUnknown == null ? "同日の配信と解除の人数も判定できません。" : `同日の配信と解除は前後不明のため、${formatNumber(funnel.sameDayUnknown)} 人を②に含めていません（①には含みます）。`}
+            メールが解除の原因だと断定する数字ではありません。</p>
+          <p>記録の収録範囲：配信 {src.mailFrom ?? "不明"} ～ {src.mailTo ?? "不明"} ／ 解除 {src.optoutFrom ?? "不明"} ～ {src.optoutTo ?? "不明"}。未取得の履歴や収録範囲外の反応は含みません。</p>
+        </div>
+      </section>
 
       {empty ? (
         <div className="bg-white rounded-xl p-10 text-center text-sm text-gray-500" style={CARD} data-testid="optouts-empty">
-          条件に一致する解除顧客はいません。
+          購入データと照合できる解除顧客は、この条件ではいません。上のKPIは購入照合のない配信顧客も含みます（初回購入月の指定時を除く）。
           {hasFilters && <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={onReset} data-testid="button-empty-reset">条件をクリア</button></div>}
         </div>
       ) : (
@@ -345,7 +365,7 @@ function Results({ data, fetching, onReset, hasFilters }: {
               <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
               <ScopeBadge filtered />
             </div>
-            <p className="mt-0.5 text-xs text-gray-400">解除顧客 {formatNumber(s.analyzedCustomers)} 人の内訳／初回購入月＝1ヶ月目</p>
+            <p className="mt-0.5 text-xs text-gray-500">購入データと照合できた解除顧客 {formatNumber(s.analyzedCustomers)} 人の内訳／初回購入月＝1ヶ月目。上の配信対象ベースのKPIとは対象が異なります。</p>
             <div className="mt-3">{data.monthDistribution.length ? <MonthDistributionChart buckets={data.monthDistribution} /> : <NoChart />}</div>
           </section>
           <LtvPurchaseCohorts rows={data.purchaseMonthCohorts} />

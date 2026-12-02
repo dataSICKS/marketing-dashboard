@@ -887,6 +887,36 @@ export const GetLtvOptoutAnalysisResponse = zod.object({
     deliveryTargetOptouts: zod.number().describe("Of those"),
     deliveryTargetOptoutRate: zod.number().nullish(),
   }),
+  deliveryFunnel: zod.object({
+    available: zod.boolean(),
+    from: zod
+      .string()
+      .nullable()
+      .describe("Inclusive start for both delivery and opt-out events"),
+    to: zod
+      .string()
+      .nullable()
+      .describe("Inclusive end for both delivery and opt-out events"),
+    recipients: zod
+      .number()
+      .nullable()
+      .describe(
+        "Distinct completed-email recipients in the selected period and optional purchase cohort; null if mail is unavailable",
+      ),
+    optedOut: zod.number().nullable().describe("Among recipients"),
+    sameDayUnknown: zod
+      .number()
+      .nullable()
+      .describe(
+        "Recipients whose first eligible opt-out is on their first delivery day; included in recipients but not optedOut because ordering is unknown",
+      ),
+    rate: zod
+      .number()
+      .nullable()
+      .describe(
+        "optedOut divided by recipients; null if unavailable or zero denominator; observed association not causal attribution",
+      ),
+  }),
   purchaseMonthCohorts: zod
     .array(
       zod.object({
