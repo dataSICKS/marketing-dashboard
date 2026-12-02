@@ -2,6 +2,7 @@ import { Router, type Request, type IRouter } from "express";
 import {
   GetLtvOptoutAnalysisQueryParams, GetLtvOptoutAnalysisResponse, RefreshLtvOptoutAnalysisResponse,
   GetOptoutMailAnalysisQueryParams, GetOptoutMailAnalysisResponse,
+  GetSameDayStepDeliveriesQueryParams, GetSameDayStepDeliveriesResponse,
 } from "@workspace/api-zod";
 import type { LtvRow } from "../lib/ltv-types.js";
 import { analyzeOptoutTiming, normalizeAnalysisDate } from "../lib/ltv-optout-analysis.js";
@@ -13,6 +14,7 @@ import { getCache } from "../lib/newsletter-cache.js";
 import { normalizeNewsletterDate } from "../lib/newsletter-date.js";
 import { logger } from "../lib/logger.js";
 import { AnalysisResultCache } from "../lib/analysis-result-cache.js";
+import { analyzeSameDayStepDeliveries } from "../lib/same-day-step-deliveries.js";
 
 /**
  * オプトアウトのデータが始まる日。元のBigQueryクエリが `imported_date >= 2026-01-01` 起点で、
@@ -59,6 +61,34 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
   const router: IRouter = Router();
   const timingResults = new AnalysisResultCache<ReturnType<typeof GetLtvOptoutAnalysisResponse.parse>>();
   const mailResults = new AnalysisResultCache<ReturnType<typeof GetOptoutMailAnalysisResponse.parse>>();
+  const sameDayResults = new AnalysisResultCache<ReturnType<typeof GetSameDayStepDeliveriesResponse.parse>>();
+  router.get("/ltv/same-day-step-deliveries", async (req, res): Promise<void> => {
+    const parsed = GetSameDayStepDeliveriesQueryParams.safeParse(req.query);
+    const validDate = (value?: string) => value === undefined ||
+      /^\d{4}-\d{2}-\d{2}$/.test(value) && normalizeAnalysisDate(value) !== null;
+    if (!parsed.success || !validDate(parsed.data.from) || !validDate(parsed.data.to) ||
+      (parsed.data.from && parsed.data.to && parsed.data.from > parsed.data.to)) {
+      res.status(400).json({ error: "配信日はYYYY-MM-DDの有効な日付を、開始から終了の順に指定してください。" });
+      return;
+    }
+    try {
+      const snapshot = await loadOptoutAnalysisSources();
+      if (!snapshot.deliveries.available) throw new Error("配信履歴を取得できませんでした");
+      const key = JSON.stringify(parsed.data);
+      const cached = sameDayResults.get(key, [snapshot]);
+      if (cached) { res.json(cached); return; }
+      const events = snapshot.deliveries.events;
+      const steps = filterByKind(events, scenarioKinds(summarizeScenarios(events)), "step");
+      const result = GetSameDayStepDeliveriesResponse.parse(
+        analyzeSameDayStepDeliveries(steps, parsed.data, snapshot.fetchedAt),
+      );
+      sameDayResults.set(key, [snapshot], result);
+      res.json(result);
+    } catch (err) {
+      req.log.error({ err }, "Failed to aggregate same-day step deliveries");
+      res.status(503).json({ error: "配信履歴を取得できませんでした。時間をおいて再読み込みしてください。" });
+    }
+  });
   router.get("/ltv/optout-analysis", async (req, res): Promise<void> => {
     const parsed = GetLtvOptoutAnalysisQueryParams.safeParse(req.query);
     if (!parsed.success) {
@@ -157,6 +187,7 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
       const snapshot = await loadOptoutAnalysisSources(true);
       timingResults.clear();
       mailResults.clear();
+      sameDayResults.clear();
       res.json(RefreshLtvOptoutAnalysisResponse.parse({ fetchedAt: snapshot.fetchedAt, mailAvailable: snapshot.mail.available }));
     } catch (err) {
       req.log.error({ err }, "Failed to refresh opt-out analysis snapshots");

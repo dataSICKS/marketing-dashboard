@@ -1353,6 +1353,146 @@ export const GetOptoutMailAnalysisResponse = zod.object({
 });
 
 /**
+ * @summary Completed step emails grouped by customer and JST delivery day, independently of opt-out cohorts
+ */
+export const GetSameDayStepDeliveriesQueryParams = zod.object({
+  from: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Inclusive delivery date YYYY-MM-DD; omitted means earliest recorded step delivery",
+    ),
+  to: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      "Inclusive delivery date YYYY-MM-DD; omitted means latest recorded step delivery",
+    ),
+});
+
+export const GetSameDayStepDeliveriesResponse = zod.object({
+  from: zod.string().nullable(),
+  to: zod.string().nullable(),
+  availableFrom: zod.string().nullable(),
+  availableTo: zod.string().nullable(),
+  fetchedAt: zod.string(),
+  summary: zod.object({
+    recipientCustomers: zod
+      .number()
+      .describe("Distinct customers receiving step emails during this period"),
+    deliveries: zod
+      .number()
+      .describe("All completed step email events in this period"),
+    affectedCustomers: zod
+      .number()
+      .describe(
+        "Distinct customers with at least two distinct step nodes on the same day",
+      ),
+    affectedCustomerDays: zod
+      .number()
+      .describe(
+        "Number of qualifying customer-day pairs; not a unique customer count",
+      ),
+    affectedDeliveries: zod
+      .number()
+      .describe("All emails within qualifying customer-day pairs"),
+    crossScenarioCustomerDays: zod
+      .number()
+      .describe(
+        "Qualifying customer-days involving at least two different scenarios",
+      ),
+    maxPerCustomer: zod
+      .number()
+      .describe("Maximum emails per qualifying customer-day; zero when none"),
+  }),
+  monthly: zod.array(
+    zod.object({
+      period: zod.string().describe("ISO month or ISO date"),
+      metrics: zod.object({
+        recipientCustomers: zod
+          .number()
+          .describe(
+            "Distinct customers receiving step emails during this period",
+          ),
+        deliveries: zod
+          .number()
+          .describe("All completed step email events in this period"),
+        affectedCustomers: zod
+          .number()
+          .describe(
+            "Distinct customers with at least two distinct step nodes on the same day",
+          ),
+        affectedCustomerDays: zod
+          .number()
+          .describe(
+            "Number of qualifying customer-day pairs; not a unique customer count",
+          ),
+        affectedDeliveries: zod
+          .number()
+          .describe("All emails within qualifying customer-day pairs"),
+        crossScenarioCustomerDays: zod
+          .number()
+          .describe(
+            "Qualifying customer-days involving at least two different scenarios",
+          ),
+        maxPerCustomer: zod
+          .number()
+          .describe(
+            "Maximum emails per qualifying customer-day; zero when none",
+          ),
+      }),
+    }),
+  ),
+  daily: zod.array(
+    zod.object({
+      period: zod.string().describe("ISO month or ISO date"),
+      metrics: zod.object({
+        recipientCustomers: zod
+          .number()
+          .describe(
+            "Distinct customers receiving step emails during this period",
+          ),
+        deliveries: zod
+          .number()
+          .describe("All completed step email events in this period"),
+        affectedCustomers: zod
+          .number()
+          .describe(
+            "Distinct customers with at least two distinct step nodes on the same day",
+          ),
+        affectedCustomerDays: zod
+          .number()
+          .describe(
+            "Number of qualifying customer-day pairs; not a unique customer count",
+          ),
+        affectedDeliveries: zod
+          .number()
+          .describe("All emails within qualifying customer-day pairs"),
+        crossScenarioCustomerDays: zod
+          .number()
+          .describe(
+            "Qualifying customer-days involving at least two different scenarios",
+          ),
+        maxPerCustomer: zod
+          .number()
+          .describe(
+            "Maximum emails per qualifying customer-day; zero when none",
+          ),
+      }),
+    }),
+  ),
+  distribution: zod.array(
+    zod.object({
+      sendCount: zod
+        .number()
+        .describe("Exact emails per qualifying customer-day"),
+      customerDays: zod.number(),
+      deliveries: zod.number(),
+    }),
+  ),
+});
+
+/**
  * @summary Manually refresh read-only opt-out and mail snapshots; does not modify purchase data
  */
 export const RefreshLtvOptoutAnalysisResponse = zod.object({

@@ -554,6 +554,34 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /ltv/same-day-step-deliveries:
+    get:
+      operationId: getSameDayStepDeliveries
+      tags: [ltv]
+      summary: Completed step emails grouped by customer and JST delivery day, independently of opt-out cohorts
+      parameters:
+        - { name: from, in: query, schema: { type: string }, description: Inclusive delivery date YYYY-MM-DD; omitted means earliest recorded step delivery }
+        - { name: to, in: query, schema: { type: string }, description: Inclusive delivery date YYYY-MM-DD; omitted means latest recorded step delivery }
+      responses:
+        "200":
+          description: Only anonymous aggregates; multiple distinct nodes define an affected customer-day
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SameDayStepAnalysis"
+        "400":
+          description: Invalid or reversed dates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Delivery history unavailable; never returned as zero counts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /ltv/optout-analysis/refresh:
     post:
       operationId: refreshLtvOptoutAnalysis
@@ -1318,6 +1346,54 @@ paths:
 
 components:
   schemas:
+    SameDayStepMetrics:
+      type: object
+      required: [recipientCustomers, deliveries, affectedCustomers, affectedCustomerDays, affectedDeliveries, crossScenarioCustomerDays, maxPerCustomer]
+      properties:
+        recipientCustomers: { type: integer, description: Distinct customers receiving step emails during this period }
+        deliveries: { type: integer, description: All completed step email events in this period }
+        affectedCustomers: { type: integer, description: Distinct customers with at least two distinct step nodes on the same day }
+        affectedCustomerDays: { type: integer, description: Number of qualifying customer-day pairs; not a unique customer count }
+        affectedDeliveries: { type: integer, description: All emails within qualifying customer-day pairs, including the first email }
+        crossScenarioCustomerDays: { type: integer, description: Qualifying customer-days involving at least two different scenarios }
+        maxPerCustomer: { type: integer, description: Maximum emails per qualifying customer-day; zero when none }
+    SameDayStepPeriod:
+      type: object
+      required: [period, metrics]
+      properties:
+        period: { type: string, description: ISO month or ISO date }
+        metrics:
+          $ref: "#/components/schemas/SameDayStepMetrics"
+    SameDayStepDistribution:
+      type: object
+      required: [sendCount, customerDays, deliveries]
+      properties:
+        sendCount: { type: integer, description: Exact emails per qualifying customer-day }
+        customerDays: { type: integer }
+        deliveries: { type: integer }
+    SameDayStepAnalysis:
+      type: object
+      required: [from, to, availableFrom, availableTo, fetchedAt, summary, monthly, daily, distribution]
+      properties:
+        from: { type: [string, "null"] }
+        to: { type: [string, "null"] }
+        availableFrom: { type: [string, "null"] }
+        availableTo: { type: [string, "null"] }
+        fetchedAt: { type: string }
+        summary:
+          $ref: "#/components/schemas/SameDayStepMetrics"
+        monthly:
+          type: array
+          items:
+            $ref: "#/components/schemas/SameDayStepPeriod"
+        daily:
+          type: array
+          items:
+            $ref: "#/components/schemas/SameDayStepPeriod"
+        distribution:
+          type: array
+          items:
+            $ref: "#/components/schemas/SameDayStepDistribution"
     HealthStatus:
       type: object
       properties:

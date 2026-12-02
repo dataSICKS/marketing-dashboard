@@ -5,6 +5,52 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface SameDayStepMetrics {
+  /** Distinct customers receiving step emails during this period */
+  recipientCustomers: number;
+  /** All completed step email events in this period */
+  deliveries: number;
+  /** Distinct customers with at least two distinct step nodes on the same day */
+  affectedCustomers: number;
+  /** Number of qualifying customer-day pairs; not a unique customer count */
+  affectedCustomerDays: number;
+  /** All emails within qualifying customer-day pairs */
+  affectedDeliveries: number;
+  /** Qualifying customer-days involving at least two different scenarios */
+  crossScenarioCustomerDays: number;
+  /** Maximum emails per qualifying customer-day; zero when none */
+  maxPerCustomer: number;
+}
+
+export interface SameDayStepPeriod {
+  /** ISO month or ISO date */
+  period: string;
+  metrics: SameDayStepMetrics;
+}
+
+export interface SameDayStepDistribution {
+  /** Exact emails per qualifying customer-day */
+  sendCount: number;
+  customerDays: number;
+  deliveries: number;
+}
+
+export interface SameDayStepAnalysis {
+  /** @nullable */
+  from: string | null;
+  /** @nullable */
+  to: string | null;
+  /** @nullable */
+  availableFrom: string | null;
+  /** @nullable */
+  availableTo: string | null;
+  fetchedAt: string;
+  summary: SameDayStepMetrics;
+  monthly: SameDayStepPeriod[];
+  daily: SameDayStepPeriod[];
+  distribution: SameDayStepDistribution[];
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -1611,6 +1657,17 @@ export const GetOptoutMailAnalysisScenarioKind = {
   blast: "blast",
   all: "all",
 } as const;
+
+export type GetSameDayStepDeliveriesParams = {
+  /**
+   * Inclusive delivery date YYYY-MM-DD; omitted means earliest recorded step delivery
+   */
+  from?: string;
+  /**
+   * Inclusive delivery date YYYY-MM-DD; omitted means latest recorded step delivery
+   */
+  to?: string;
+};
 
 export type SyncLtvParams = {
   /**

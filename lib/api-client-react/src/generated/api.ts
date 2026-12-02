@@ -53,6 +53,7 @@ import type {
   GetNewsletterMatrixParams,
   GetNewsletterOptoutParams,
   GetOptoutMailAnalysisParams,
+  GetSameDayStepDeliveriesParams,
   HealthStatus,
   LineDataResponse,
   LineDeliveriesResponse,
@@ -73,6 +74,7 @@ import type {
   NewsletterSyncResult,
   NewsletterTemplatesResponse,
   OptoutMailAnalysis,
+  SameDayStepAnalysis,
   SyncLtvParams,
   TotpEnrollResponse,
   TotpVerifyResponse,
@@ -1828,6 +1830,112 @@ export function useGetOptoutMailAnalysis<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetOptoutMailAnalysisQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetSameDayStepDeliveriesUrl = (
+  params?: GetSameDayStepDeliveriesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/ltv/same-day-step-deliveries?${stringifiedParams}`
+    : `/api/ltv/same-day-step-deliveries`;
+};
+
+/**
+ * @summary Completed step emails grouped by customer and JST delivery day, independently of opt-out cohorts
+ */
+export const getSameDayStepDeliveries = async (
+  params?: GetSameDayStepDeliveriesParams,
+  options?: RequestInit,
+): Promise<SameDayStepAnalysis> => {
+  return customFetch<SameDayStepAnalysis>(
+    getGetSameDayStepDeliveriesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetSameDayStepDeliveriesQueryKey = (
+  params?: GetSameDayStepDeliveriesParams,
+) => {
+  return [
+    `/api/ltv/same-day-step-deliveries`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetSameDayStepDeliveriesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSameDayStepDeliveries>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: GetSameDayStepDeliveriesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSameDayStepDeliveries>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetSameDayStepDeliveriesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSameDayStepDeliveries>>
+  > = ({ signal }) =>
+    getSameDayStepDeliveries(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSameDayStepDeliveries>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetSameDayStepDeliveriesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSameDayStepDeliveries>>
+>;
+export type GetSameDayStepDeliveriesQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Completed step emails grouped by customer and JST delivery day, independently of opt-out cohorts
+ */
+
+export function useGetSameDayStepDeliveries<
+  TData = Awaited<ReturnType<typeof getSameDayStepDeliveries>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: GetSameDayStepDeliveriesParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getSameDayStepDeliveries>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetSameDayStepDeliveriesQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

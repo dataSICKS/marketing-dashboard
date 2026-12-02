@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetLtvOptoutAnalysis, useRefreshLtvOptoutAnalysis, getGetLtvOptoutAnalysisQueryKey,
-  useGetOptoutMailAnalysis, getGetOptoutMailAnalysisQueryKey,
+  useGetOptoutMailAnalysis, getGetOptoutMailAnalysisQueryKey, getGetSameDayStepDeliveriesQueryKey,
 } from "@workspace/api-client-react";
 import type {
   GetLtvOptoutAnalysisParams, GetOptoutMailAnalysisParams, GetOptoutMailAnalysisScenarioKind,
@@ -17,6 +17,7 @@ import { formatNumber, formatDate } from "@/lib/format";
 import { recentDateRange } from "@/lib/default-date-range";
 import EfoDateRangePicker from "@/components/EfoDateRangePicker";
 import { toOptoutCalendarRange, fromOptoutCalendarRange } from "@/lib/ltv-optout-date-range";
+import { SameDayStepDeliveries } from "@/components/SameDayStepDeliveries";
 
 const YELLOW = "#FBBF24";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
@@ -93,6 +94,7 @@ export default function LtvOptoutsPage() {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ["/api/ltv/optout-analysis"] });
         queryClient.invalidateQueries({ queryKey: ["/api/ltv/optout-mail-analysis"] });
+        queryClient.invalidateQueries({ queryKey: getGetSameDayStepDeliveriesQueryKey() });
       },
     },
   });
@@ -197,6 +199,7 @@ export default function LtvOptoutsPage() {
               hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
           )}
           {data && !query.isError && <SourceDiagnostics summary={data.summary} />}
+          <SameDayStepDeliveries />
           <MailResults mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
             mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
             scenarioKind={scenarioKind} onScenarioKind={setScenarioKind} />
