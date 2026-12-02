@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { LtvRow } from "./ltv-types.js";
 import type { LtvDataset } from "./ltv-sheets.js";
 import { logger } from "./logger.js";
+import { parallelPages } from "./parallel-pages.js";
 
 function getSupabaseClient() {
   const url = process.env.SUPABASE_URL;
@@ -60,26 +61,24 @@ export async function fetchLtvFromSupabase(dataset: LtvDataset): Promise<{ rows:
   const supabase = getSupabaseClient();
   const PAGE = 1000;
   const allData: Record<string, unknown>[] = [];
-  let from = 0;
 
-  // Supabaseのデフォルト上限は1000行なので全件取得するまでページネーション
-  while (true) {
+  // Keep the 1000-row API cap, reading at most four ordered pages concurrently.
+  for await (const data of parallelPages(async (from, size) => {
     const { data, error } = await supabase
       .from("ltv_subscriptions")
       .select("*")
       .eq("dataset", dataset)
       .order("subs_order_code", { ascending: true })
-      .range(from, from + PAGE - 1);
+      .range(from, from + size - 1);
 
     if (error) {
       logger.error({ error }, "Supabase LTV fetch failed");
       throw new Error(`Supabase fetch失敗: ${error.message}`);
     }
 
-    if (!data || data.length === 0) break;
+    return (data ?? []) as Record<string, unknown>[];
+  }, { pageSize: PAGE })) {
     allData.push(...(data as Record<string, unknown>[]));
-    if (data.length < PAGE) break;
-    from += PAGE;
   }
 
   if (allData.length === 0) return { rows: [], syncedAt: null };

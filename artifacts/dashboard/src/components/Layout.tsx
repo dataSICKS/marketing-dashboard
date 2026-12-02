@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
-import { BarChart2, Mail, MousePointerClick, Settings, Menu, X, ChevronLeft, ChevronRight, CalendarDays, TrendingUp, MessageCircle, GitBranch } from "lucide-react";
+import { BarChart2, Mail, MailMinus, MousePointerClick, Settings, Menu, X, ChevronLeft, ChevronRight, CalendarDays, TrendingUp, MessageCircle, GitBranch } from "lucide-react";
 import AccountPanel from "@/components/AccountPanel";
 
 const YELLOW = "#FBBF24";
@@ -15,6 +15,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { icon: Mail, label: "メルマガ分析", href: "/" },
+  { icon: MailMinus, label: "メルマガ解除分析", href: "/ltv/optouts" },
   { icon: TrendingUp, label: "LTV分析", href: "/ltv" },
   { icon: MessageCircle, label: "LINE分析", href: "/line" },
   { icon: GitBranch, label: "診断シナリオ", href: "/line/flow" },

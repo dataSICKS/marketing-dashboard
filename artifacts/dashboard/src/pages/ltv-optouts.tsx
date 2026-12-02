@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Link } from "wouter";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useGetLtvOptoutAnalysis, useRefreshLtvOptoutAnalysis, getGetLtvOptoutAnalysisQueryKey,
@@ -9,7 +8,7 @@ import type {
   GetLtvOptoutAnalysisParams, GetOptoutMailAnalysisParams, GetOptoutMailAnalysisScenarioKind,
   LtvOptoutCustomerMailStatus, LtvOptoutAnalysis, OptoutMailAnalysis,
 } from "@workspace/api-client-react";
-import { ArrowLeft, RefreshCw, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { RefreshCw, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthDistributionChart } from "@/components/LtvOptoutCharts";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
@@ -40,6 +39,11 @@ const nn = (v: number | null | undefined) => (v == null ? "判定不可" : forma
 const dateText = (v: string | null | undefined) => (v ? v.replace(/-/g, "/") : "不明");
 
 export default function LtvOptoutsPage() {
+  useEffect(() => {
+    const previous = document.title;
+    document.title = "メルマガ解除分析";
+    return () => { document.title = previous; };
+  }, []);
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft>(defaultFilters);
   const [applied, setApplied] = useState<Draft>(draft);
@@ -89,12 +93,9 @@ export default function LtvOptoutsPage() {
       <div className="bg-white px-4 md:px-8 h-14 flex items-center justify-between shrink-0 gap-2" style={{ borderBottom: "1px solid #EBEBEB" }}>
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 md:hidden" />
-          <Link href="/ltv" className="flex items-center gap-1 text-xs text-gray-500 hover:text-amber-700 shrink-0" data-testid="link-back-ltv">
-            <ArrowLeft size={14} /> <span className="hidden sm:inline">LTV分析へ戻る</span>
-          </Link>
           <div className="min-w-0">
-            <div className="hidden sm:block text-xs" style={{ color: "#9CA3AF" }}>LTV分析 · 全経路</div>
-            <div className="text-sm md:text-base font-bold leading-tight truncate" style={{ color: "#1A1A1A" }} data-testid="heading-title">解除タイミング分析</div>
+            <div className="hidden sm:block text-xs" style={{ color: "#9CA3AF" }}>メルマガ配信 · 全経路</div>
+            <div className="text-sm md:text-base font-bold leading-tight truncate" style={{ color: "#1A1A1A" }} data-testid="heading-title">メルマガ解除分析</div>
           </div>
         </div>
         <button onClick={() => refresh.mutate(undefined)} disabled={refresh.isPending}
@@ -159,17 +160,17 @@ export default function LtvOptoutsPage() {
             </div>
           ) : query.isError || !data ? (
             <div className="bg-white rounded-xl p-10 text-center text-sm text-red-500" role="alert" style={{ border: "1px solid #EBEBEB" }} data-testid="optouts-error">
-              解除タイミング分析のデータを取得できませんでした。
+              メルマガ解除分析のデータを取得できませんでした。
               {query.error?.data?.error && <div className="mt-1 text-xs break-all">{query.error.data.error}</div>}
               <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={() => query.refetch()} data-testid="button-retry-query">再読み込み</button></div>
             </div>
           ) : (
             <Results data={data} fetching={query.isFetching} pageSize={pageSize}
-              onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} onReset={reset} hasFilters={JSON.stringify(applied) !== JSON.stringify(EMPTY)}
-              mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
-              mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
-              scenarioKind={scenarioKind} onScenarioKind={setScenarioKind} />
+              onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} onReset={reset} hasFilters={JSON.stringify(applied) !== JSON.stringify(EMPTY)} />
           )}
+          <MailResults mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
+            mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
+            scenarioKind={scenarioKind} onScenarioKind={setScenarioKind} />
         </div>
       </main>
     </div>
@@ -187,10 +188,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFilters, mail, mailLoading, mailError, mailErrorText, onRetryMail, scenarioKind, onScenarioKind }: {
+function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFilters }: {
   data: LtvOptoutAnalysis; fetching: boolean; pageSize: number; onPage: (p: number) => void; onPageSize: (s: number) => void; onReset: () => void; hasFilters: boolean;
-  mail?: OptoutMailAnalysis; mailLoading: boolean; mailError: boolean; mailErrorText?: string; onRetryMail: () => void;
-  scenarioKind: GetOptoutMailAnalysisScenarioKind; onScenarioKind: (kind: GetOptoutMailAnalysisScenarioKind) => void;
 }) {
   const { sources: src, summary: s } = data;
   const empty = s.analyzedCustomers === 0;
@@ -244,14 +243,24 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
         </>
       )}
 
-      {/* 配信とオプトアウトの関係（絞り込みの影響を受けない全体の傾向） */}
+    </div>
+  );
+}
+
+/** Independently render the delivery analysis even when customer analysis is loading or fails. */
+function MailResults({ mail, mailLoading, mailError, mailErrorText, onRetryMail, scenarioKind, onScenarioKind }: {
+  mail?: OptoutMailAnalysis; mailLoading: boolean; mailError: boolean; mailErrorText?: string; onRetryMail: () => void;
+  scenarioKind: GetOptoutMailAnalysisScenarioKind; onScenarioKind: (kind: GetOptoutMailAnalysisScenarioKind) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4 md:gap-5">
       {mailLoading ? (
         <div className="flex flex-col gap-4" data-testid="optout-mail-loading">
           <Skeleton className="h-72 w-full" /><Skeleton className="h-64 w-full" />
         </div>
       ) : mailError || !mail ? (
         <div className="bg-white rounded-xl p-8 text-center text-sm text-red-500" role="alert" style={CARD} data-testid="optout-mail-error">
-          配信とオプトアウトの関係を集計できませんでした。上の分析は表示できています。
+          配信とオプトアウトの関係を集計できませんでした。顧客別の分析とは個別に再読み込みできます。
           {mailErrorText && <div className="mt-1 text-xs break-all">{mailErrorText}</div>}
           <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={onRetryMail} data-testid="button-retry-mail">再読み込み</button></div>
         </div>

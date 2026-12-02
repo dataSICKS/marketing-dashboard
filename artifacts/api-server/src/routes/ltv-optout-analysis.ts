@@ -12,6 +12,7 @@ import { fetchRowsFromSupabase } from "../lib/newsletter-supabase.js";
 import { getCache } from "../lib/newsletter-cache.js";
 import { normalizeNewsletterDate } from "../lib/newsletter-date.js";
 import { logger } from "../lib/logger.js";
+import { AnalysisResultCache } from "../lib/analysis-result-cache.js";
 
 /**
  * オプトアウトのデータが始まる日。元のBigQueryクエリが `imported_date >= 2026-01-01` 起点で、
@@ -56,6 +57,8 @@ type LoadPurchases = (req: Request) => Promise<{ rows: LtvRow[]; syncedAt: strin
 /** Inject the normal ALL-channel LTV source, sharing its DB cache and single-flight reads. */
 export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
   const router: IRouter = Router();
+  const timingResults = new AnalysisResultCache<ReturnType<typeof GetLtvOptoutAnalysisResponse.parse>>();
+  const mailResults = new AnalysisResultCache<ReturnType<typeof GetOptoutMailAnalysisResponse.parse>>();
   router.get("/ltv/optout-analysis", async (req, res): Promise<void> => {
     const parsed = GetLtvOptoutAnalysisQueryParams.safeParse(req.query);
     if (!parsed.success) {
@@ -74,10 +77,16 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
     }
     try {
       const [purchases, snapshot] = await Promise.all([loadPurchases(req), loadOptoutAnalysisSources()]);
+      const key = JSON.stringify(filters);
+      const sources = [purchases.rows, snapshot];
+      const cached = timingResults.get(key, sources);
+      if (cached) { res.json(cached); return; }
       const analysis = analyzeOptoutTiming(purchases.rows, snapshot.optouts, snapshot.mail, filters, {
         purchaseSyncedAt: purchases.syncedAt, fetchedAt: snapshot.fetchedAt,
       });
-      res.json(GetLtvOptoutAnalysisResponse.parse(analysis));
+      const result = GetLtvOptoutAnalysisResponse.parse(analysis);
+      timingResults.set(key, sources, result);
+      res.json(result);
     } catch (err) {
       req.log.error({ err }, "Failed to analyze customer opt-out timing");
       res.status(503).json({ error: "購入データまたは解除履歴を取得できませんでした。時間をおいて再取得してください。" });
@@ -90,14 +99,22 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
       return;
     }
     try {
-      const [purchases, snapshot, aggregate] = await Promise.all([
+      const [purchases, snapshot] = await Promise.all([
         loadPurchases(req),
         loadOptoutAnalysisSources(),
-        loadAggregateRows().catch((err: unknown) => {
-          logger.warn({ err }, "Aggregate rows unavailable; coverage will be unknown");
-          return [];
-        }),
       ]);
+      const picked = new Set(
+        String((req.query as Record<string, string | undefined>).scenarios ?? "")
+          .split("|").map((name) => name.trim()).filter(Boolean),
+      );
+      const key = JSON.stringify([parsed.data, [...picked].sort(), new Date().toISOString().slice(0, 10)]);
+      const sources = [purchases.rows, snapshot];
+      const cached = mailResults.get(key, sources);
+      if (cached) { res.json(cached); return; }
+      const aggregate = await loadAggregateRows().catch((err: unknown) => {
+        logger.warn({ err }, "Aggregate rows unavailable; coverage will be unknown");
+        return [];
+      });
       const coverage = aggregate.length
         ? coverageAgainstAggregate(snapshot.deliveries, aggregate, toIsoDate)
         : undefined;
@@ -107,10 +124,6 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
       const scenarios = summarizeScenarios(snapshot.deliveries.events);
       const kinds = scenarioKinds(scenarios);
       const kind = (parsed.data.scenarioKind ?? "step") as ScenarioKind | "all";
-      const picked = new Set(
-        String((req.query as Record<string, string | undefined>).scenarios ?? "")
-          .split("|").map((name) => name.trim()).filter(Boolean),
-      );
       let events = kind === "all" ? snapshot.deliveries.events : filterByKind(snapshot.deliveries.events, kinds, kind);
       if (picked.size) events = events.filter((event) => picked.has(event.scenarioName));
       const dates = events.map((event) => event.date).sort();
@@ -130,7 +143,10 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
           blasts: blastResponses(scenarios, snapshot.optouts, { excludeDates: BULK_OPTOUT_DATES }),
         },
       );
-      res.json(GetOptoutMailAnalysisResponse.parse(analysis));
+      const result = GetOptoutMailAnalysisResponse.parse(analysis);
+      // Retry unavailable coverage on the next request rather than caching a degraded result.
+      if (aggregate.length) mailResults.set(key, sources, result);
+      res.json(result);
     } catch (err) {
       req.log.error({ err }, "Failed to analyze deliveries against opt-out");
       res.status(503).json({ error: "配信履歴または解除履歴を取得できませんでした。時間をおいて再取得してください。" });
@@ -139,6 +155,8 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
   router.post("/ltv/optout-analysis/refresh", async (req, res): Promise<void> => {
     try {
       const snapshot = await loadOptoutAnalysisSources(true);
+      timingResults.clear();
+      mailResults.clear();
       res.json(RefreshLtvOptoutAnalysisResponse.parse({ fetchedAt: snapshot.fetchedAt, mailAvailable: snapshot.mail.available }));
     } catch (err) {
       req.log.error({ err }, "Failed to refresh opt-out analysis snapshots");

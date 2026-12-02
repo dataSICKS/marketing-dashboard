@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { classifyDeliveryRow, type DeliveryEvent } from "./ma-deliveries-row.js";
 import { logger } from "./logger.js";
+import { parallelPages } from "./parallel-pages.js";
 
 /**
  * MA「配信対象者毎」CSV を取り込んだ `ma_deliveries` を読む。
@@ -45,21 +46,19 @@ export async function fetchDeliveries(): Promise<DeliverySnapshot> {
   let rawRows = 0;
   let excludedRows = 0;
   let invalidRows = 0;
-  let from = 0;
-
-  while (true) {
+  for await (const data of parallelPages(async (from, size) => {
     const { data, error } = await supabase
       .from("ma_deliveries")
       .select("customer_code,delivery_date,delivery_status,delivery_method,template_name,node_id,scenario_name")
       .order("id", { ascending: true })
-      .range(from, from + PAGE - 1);
+      .range(from, from + size - 1);
 
     if (error) {
       logger.error({ error }, "Supabase ma_deliveries fetch failed");
       throw new Error(`配信履歴の取得に失敗しました: ${error.message}`);
     }
-    if (!data || data.length === 0) break;
-
+    return (data ?? []) as Record<string, unknown>[];
+  }, { pageSize: PAGE, maxRows: MAX_ROWS })) {
     for (const row of data as Record<string, unknown>[]) {
       rawRows++;
       const outcome = classifyDeliveryRow(row);
@@ -68,11 +67,6 @@ export async function fetchDeliveries(): Promise<DeliverySnapshot> {
       else events.push(outcome.event);
     }
 
-    if (data.length < PAGE) break;
-    from += PAGE;
-    if (from > MAX_ROWS) {
-      throw new Error("配信履歴が読取上限を超えています。部分集計を避けるため取得を停止しました");
-    }
   }
 
   const dates = events.map((event) => event.date).sort();
