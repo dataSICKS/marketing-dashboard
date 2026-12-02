@@ -300,9 +300,21 @@ export interface LtvOptoutCustomer {
   mailStatus: LtvOptoutCustomerMailStatus;
 }
 
+export type LtvOptoutAnalysisPurchaseMonthCohortsItem = {
+  month: string;
+  purchasers: number;
+  optouts: number;
+  rate?: number | null;
+  medianMonthIndex?: number | null;
+  /** Month ends before opt-out data starts */
+  beforeOptoutData: boolean;
+};
+
 export interface LtvOptoutAnalysis {
   sources: LtvOptoutSources;
   summary: LtvOptoutSummary;
+  /** Cohort by first purchase month; denominator is every purchaser of that month */
+  purchaseMonthCohorts: LtvOptoutAnalysisPurchaseMonthCohortsItem[];
   monthDistribution: LtvOptoutMonthBucket[];
   mailDistribution: LtvOptoutMailBucket[];
   customers: LtvOptoutCustomer[];
