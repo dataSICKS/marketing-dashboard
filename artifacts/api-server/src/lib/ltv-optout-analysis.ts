@@ -83,6 +83,21 @@ export function analyzeOptoutTiming(
       mailByCustomer.set(event.customerCode, dates);
     }
   }
+  /**
+   * 配信対象顧客ベースの解除率。**これが「メルマガ解除分析」として素直な率。**
+   *
+   * 分母は配信履歴に1件以上ある顧客だけ。配信していない相手の解除は分子からも外れる
+   * （別経路で解除した人・そもそも配信対象でない人を混ぜると率の意味が無くなる）。
+   * 購入データとは無関係なので、購入が無い購読者も正しく数えられる。
+   *
+   * ⚠️ 分母は**取得できている配信履歴の範囲**。MAのCSVは手で書き出すため全部は揃っておらず、
+   * 書き出していないシナリオしか受け取っていない顧客は分母に入らない。
+   */
+  const deliveredCustomers = new Set(mailByCustomer.keys());
+  let deliveryTargetOptouts = 0;
+  for (const code of events.keys()) if (deliveredCustomers.has(code)) deliveryTargetOptouts += 1;
+  const deliveryTargetCustomers = deliveredCustomers.size;
+
   let unmatchedOptoutCustomers = 0, unknownPurchaseMonthCustomers = 0, beforePurchaseOnlyCustomers = 0;
   const matched: LtvOptoutCustomer[] = [];
   for (const [customerCode, dates] of events) {
@@ -185,6 +200,8 @@ export function analyzeOptoutTiming(
       unknownPurchaseMonthCustomers, beforePurchaseOnlyCustomers, matchedCustomers: matched.length,
       analyzedCustomers: total, observedMailCustomers: filtered.filter((row) => row.observedBeforeCount !== null).length,
       cumulativeUnknownCustomers: total, sameDayMailCustomers: filtered.filter((row) => (row.sameDayCount ?? 0) > 0).length,
+      deliveryTargetCustomers, deliveryTargetOptouts,
+      deliveryTargetOptoutRate: deliveryTargetCustomers ? deliveryTargetOptouts / deliveryTargetCustomers : null,
     },
     purchaseMonthCohorts,
     monthDistribution: [...monthCounts].sort(([a], [b]) => a - b)

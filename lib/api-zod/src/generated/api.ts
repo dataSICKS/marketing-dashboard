@@ -881,6 +881,11 @@ export const GetLtvOptoutAnalysisResponse = zod.object({
       ),
     cumulativeUnknownCustomers: zod.number(),
     sameDayMailCustomers: zod.number(),
+    deliveryTargetCustomers: zod
+      .number()
+      .describe("Customers with at least one delivery record"),
+    deliveryTargetOptouts: zod.number().describe("Of those"),
+    deliveryTargetOptoutRate: zod.number().nullish(),
   }),
   purchaseMonthCohorts: zod
     .array(

@@ -293,6 +293,11 @@ export interface LtvOptoutSummary {
   observedMailCustomers: number;
   cumulativeUnknownCustomers: number;
   sameDayMailCustomers: number;
+  /** Customers with at least one delivery record */
+  deliveryTargetCustomers: number;
+  /** Of those */
+  deliveryTargetOptouts: number;
+  deliveryTargetOptoutRate?: number | null;
 }
 
 export interface LtvOptoutMonthBucket {
