@@ -224,14 +224,16 @@ function SourceDiagnostics({ summary: s }: { summary: LtvOptoutAnalysis["summary
         <ScopeBadge />
       </div>
       <p className="mt-1 text-xs leading-5 text-gray-500">元データ全体の確認用です。上部の期間を変更しても、ここに表示される件数は変わりません。</p>
-      <dl className="mt-3 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+      <dl className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
         <Stat label="購入顧客（全経路）" value={s.purchaseCustomers} testId="diag-purchase" />
         <Stat label="解除顧客" value={s.optoutCustomers} testId="diag-optout" />
-        <Stat label="購入データと照合できない解除" value={s.unmatchedOptoutCustomers} testId="diag-unmatched" />
         <Stat label="初回購入月が不明" value={s.unknownPurchaseMonthCustomers} testId="diag-unknown-month" />
         <Stat label="初回購入前の解除のみ" value={s.beforePurchaseOnlyCustomers} testId="diag-before-purchase" />
       </dl>
-      <p className="mt-3 text-[11px] leading-5 text-gray-500">件数は顧客単位です。「購入顧客」と「解除顧客」は母集団が異なるため、この2つを割って解除率にはできません。</p>
+      <p className="mt-3 text-[11px] leading-5 text-gray-500">
+        件数は顧客単位です。「購入顧客」と「解除顧客」は母集団が違うので、この2つを割っても解除率にはなりません。
+        解除率は上部の<strong>「配信対象のオプトアウト率」</strong>（分母＝配信履歴にいる顧客）を見てください。
+      </p>
     </section>
   );
 }
@@ -265,7 +267,12 @@ function Results({ data, fetching, onReset, hasFilters }: {
         <Kpi label="分析対象の解除顧客" value={formatNumber(s.analyzedCustomers)} unit="人" accent sub={`条件適用前の照合済み ${formatNumber(s.matchedCustomers)} 人`} testId="kpi-analyzed" />
         <Kpi label="解除前日までに配信記録あり" value={formatNumber(s.observedMailCustomers)} unit="人" sub="取得できた履歴の範囲内" testId="kpi-observed-mail" />
         <Kpi label="解除当日の配信記録あり" value={formatNumber(s.sameDayMailCustomers)} unit="人" sub="解除との前後は不明" testId="kpi-same-day" />
-        <Kpi label="累計配信数が判定不可" value={formatNumber(s.cumulativeUnknownCustomers)} unit="人" sub="履歴が部分的なため" testId="kpi-cumulative-unknown" />
+        <Kpi label="配信対象のオプトアウト率"
+          value={s.deliveryTargetOptoutRate === null || s.deliveryTargetOptoutRate === undefined
+            ? "—" : `${(s.deliveryTargetOptoutRate * 100).toFixed(2)}%`}
+          unit=""
+          sub={`${formatNumber(s.deliveryTargetOptouts)} / ${formatNumber(s.deliveryTargetCustomers)} 人・全体集計`}
+          testId="kpi-delivery-optout-rate" />
       </div>
 
       {empty ? (

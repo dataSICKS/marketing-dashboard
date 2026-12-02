@@ -1590,7 +1590,7 @@ components:
 
     LtvOptoutSummary:
       type: object
-      required: [purchaseCustomers, optoutCustomers, unmatchedOptoutCustomers, unknownPurchaseMonthCustomers, beforePurchaseOnlyCustomers, matchedCustomers, analyzedCustomers, observedMailCustomers, cumulativeUnknownCustomers, sameDayMailCustomers]
+      required: [purchaseCustomers, optoutCustomers, unmatchedOptoutCustomers, unknownPurchaseMonthCustomers, beforePurchaseOnlyCustomers, matchedCustomers, analyzedCustomers, observedMailCustomers, cumulativeUnknownCustomers, sameDayMailCustomers, deliveryTargetCustomers, deliveryTargetOptouts]
       properties:
         purchaseCustomers: { type: integer }
         optoutCustomers: { type: integer }
@@ -1602,6 +1602,9 @@ components:
         observedMailCustomers: { type: integer, description: Customers with at least one recorded completed email strictly before the opt-out date }
         cumulativeUnknownCustomers: { type: integer }
         sameDayMailCustomers: { type: integer }
+        deliveryTargetCustomers: { type: integer, description: Customers with at least one delivery record }
+        deliveryTargetOptouts: { type: integer, description: Of those, how many opted out }
+        deliveryTargetOptoutRate: { type: number, nullable: true }
 
     LtvOptoutMonthBucket:
       type: object
