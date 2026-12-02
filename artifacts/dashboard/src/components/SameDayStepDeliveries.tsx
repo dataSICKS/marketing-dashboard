@@ -138,7 +138,7 @@ function SummaryTable({ data }: { data: SameDayStepAnalysis }) {
   );
 }
 
-export function SameDayStepDeliveries() {
+export function SameDayStepDeliveries({ active = true }: { active?: boolean }) {
   const queryClient = useQueryClient();
   const [range, setRange] = useState<{ from: string; to: string } | null>({ from: DEFAULT_FROM, to: DEFAULT_TO });
   const [measure, setMeasure] = useState<ChartMeasure>("customers");
@@ -149,6 +149,7 @@ export function SameDayStepDeliveries() {
   const query = useGetSameDayStepDeliveries(params, {
     query: {
       queryKey: getGetSameDayStepDeliveriesQueryKey(params),
+      enabled: active,
       staleTime: 60_000,
       refetchInterval: 300_000,
     },
@@ -163,11 +164,11 @@ export function SameDayStepDeliveries() {
   ];
 
   return (
-    <section className="flex flex-col gap-3.5 border-t-2 border-gray-200 pt-5 md:gap-4" data-testid="same-day-step-deliveries">
+    <section className="flex flex-col gap-3.5 md:gap-4" data-testid="same-day-step-deliveries">
       <div className="rounded-xl border-l-4 border-amber-500 bg-white px-4 py-3 md:px-5" style={CARD}>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold text-gray-900">同日に複数のステップメールが届いた日</h2>
-          <span className="inline-flex rounded-md border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">上部の条件は対象外</span>
+          <span className="inline-flex rounded-md border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">他のタブの条件は対象外</span>
           <span className="inline-flex rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">専用の配信期間を反映</span>
         </div>
         <p className="mt-1 text-xs leading-5 text-gray-600">

@@ -18,9 +18,20 @@ import { recentDateRange } from "@/lib/default-date-range";
 import EfoDateRangePicker from "@/components/EfoDateRangePicker";
 import { toOptoutCalendarRange, fromOptoutCalendarRange } from "@/lib/ltv-optout-date-range";
 import { SameDayStepDeliveries } from "@/components/SameDayStepDeliveries";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const YELLOW = "#FBBF24";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
+const ANALYSIS_TABS = [
+  { value: "timing", label: "購入・解除タイミング" },
+  { value: "same-day", label: "同日複数配信" },
+  { value: "delivery", label: "配信別・コホート分析" },
+] as const;
+type AnalysisTab = typeof ANALYSIS_TABS[number]["value"];
+function initialTab(): AnalysisTab {
+  const value = new URLSearchParams(window.location.search).get("tab");
+  return ANALYSIS_TABS.find((tab) => tab.value === value)?.value ?? "timing";
+}
 
 interface Draft { monthFrom: string; monthTo: string; optoutFrom: string; optoutTo: string }
 const EMPTY: Draft = { monthFrom: "", monthTo: "", optoutFrom: "", optoutTo: "" };
@@ -58,6 +69,18 @@ export default function LtvOptoutsPage() {
     return () => { document.title = previous; };
   }, []);
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<AnalysisTab>(initialTab);
+  // Mount on first visit, then keep panels mounted to preserve each analysis's local filters.
+  const [visitedTabs, setVisitedTabs] = useState<Set<AnalysisTab>>(() => new Set([activeTab]));
+  const changeTab = (value: string) => {
+    const tab = ANALYSIS_TABS.find((item) => item.value === value)?.value;
+    if (!tab) return;
+    setActiveTab(tab);
+    setVisitedTabs((current) => new Set([...current, tab]));
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(window.history.state, "", url);
+  };
   const [filters, setFilters] = useState<Draft>(defaultFilters);
 
   const changeFilters = (patch: Partial<Draft>) => setFilters((current) => ({ ...current, ...patch }));
@@ -73,6 +96,7 @@ export default function LtvOptoutsPage() {
   const query = useGetLtvOptoutAnalysis(params, {
     query: {
       queryKey: getGetLtvOptoutAnalysisQueryKey(params), staleTime: 300000, refetchOnWindowFocus: false,
+      enabled: activeTab === "timing",
       refetchInterval: (q) => snapshotIsOld(q.state.data?.sources?.fetchedAt) ? 15_000 : 300_000,
     },
   });
@@ -86,6 +110,7 @@ export default function LtvOptoutsPage() {
   const mailQuery = useGetOptoutMailAnalysis(mailParams, {
     query: {
       queryKey: getGetOptoutMailAnalysisQueryKey(mailParams), staleTime: 300000, refetchOnWindowFocus: false,
+      enabled: activeTab === "delivery",
       refetchInterval: (q) => snapshotIsOld(q.state.data?.coverage?.fetchedAt) ? 15_000 : 300_000,
     },
   });
@@ -137,7 +162,21 @@ export default function LtvOptoutsPage() {
             </div>
           )}
 
-          {/* Filters */}
+          <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-4 md:gap-5">
+            <div className="sticky top-0 z-20 bg-[#F8F8F8] pb-1">
+              <TabsList aria-label="メルマガ解除分析の切り替え" className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-gray-200 bg-white p-1.5">
+                {ANALYSIS_TABS.map((tab) => (
+                  <TabsTrigger key={tab.value} value={tab.value}
+                    data-testid={`tab-optouts-${tab.value}`}
+                    className="min-h-11 whitespace-normal px-2 py-2 text-center text-[11px] leading-5 text-gray-500 md:px-4 md:text-sm data-[state=active]:bg-amber-50 data-[state=active]:text-amber-800 data-[state=active]:shadow-none">
+                    {tab.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          {visitedTabs.has("timing") && (
+          <TabsContent value="timing" forceMount className="mt-0 space-y-4 data-[state=inactive]:hidden md:space-y-5">
+          {/* These filters belong only to purchase/opt-out timing. */}
           <section className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4" style={{ border: "1px solid #EBEBEB" }}
             aria-label="分析の絞り込み条件" data-testid="optout-filters">
             <div className="mb-4">
@@ -145,7 +184,7 @@ export default function LtvOptoutsPage() {
                 <h2 className="text-sm font-bold text-gray-900">購入顧客・初回購入月コホート分析</h2>
                 <ScopeBadge filtered />
               </div>
-              <p className="mt-1 text-xs leading-5 text-gray-500">以下の条件は、解除顧客のKPI・購入から解除までのグラフ・初回購入月コホートに自動反映されます。下部の配信別分析には反映されません。</p>
+              <p className="mt-1 text-xs leading-5 text-gray-500">以下の条件は、このタブの解除顧客のKPI・購入から解除までのグラフ・初回購入月コホートに自動反映されます。他のタブには反映されません。</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3">
             <Field label="初回購入月（観測上）">
@@ -180,7 +219,7 @@ export default function LtvOptoutsPage() {
             </div>
           </section>
 
-          <SnapshotStatus customerStamp={data?.sources?.fetchedAt} deliveryStamp={mailQuery.data?.coverage?.fetchedAt} />
+          <SnapshotStatus customerStamp={data?.sources?.fetchedAt} />
 
           {query.isLoading ? (
             <div className="flex flex-col gap-4" data-testid="optouts-loading">
@@ -199,10 +238,22 @@ export default function LtvOptoutsPage() {
               hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
           )}
           {data && !query.isError && <SourceDiagnostics summary={data.summary} />}
-          <SameDayStepDeliveries />
+          </TabsContent>
+          )}
+          {visitedTabs.has("same-day") && (
+            <TabsContent value="same-day" forceMount className="mt-0 data-[state=inactive]:hidden">
+              <SameDayStepDeliveries active={activeTab === "same-day"} />
+            </TabsContent>
+          )}
+          {visitedTabs.has("delivery") && (
+          <TabsContent value="delivery" forceMount className="mt-0 space-y-4 data-[state=inactive]:hidden md:space-y-5">
+          <SnapshotStatus deliveryStamp={mailQuery.data?.coverage?.fetchedAt} />
           <MailResults mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
             mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
             scenarioKind={scenarioKind} onScenarioKind={setScenarioKind} />
+          </TabsContent>
+          )}
+          </Tabs>
         </div>
       </main>
     </div>
@@ -214,7 +265,7 @@ function ScopeBadge({ filtered = false }: { filtered?: boolean }) {
     <span className={`inline-flex shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
       filtered ? "border-amber-200 bg-amber-50 text-amber-800" : "border-gray-200 bg-gray-100 text-gray-600"
     }`}>
-      {filtered ? "上部の条件を反映" : "上部の条件は対象外"}
+      {filtered ? "このタブの条件を反映" : "上部の条件は対象外"}
     </span>
   );
 }
@@ -300,15 +351,15 @@ function MailResults({ mail, mailLoading, mailError, mailErrorText, onRetryMail,
   scenarioKind: GetOptoutMailAnalysisScenarioKind; onScenarioKind: (kind: GetOptoutMailAnalysisScenarioKind) => void;
 }) {
   return (
-    <div className="mt-2 flex flex-col gap-4 border-t-2 border-gray-200 pt-5 md:gap-5" data-testid="delivery-analysis-section">
+    <div className="flex flex-col gap-4 md:gap-5" data-testid="delivery-analysis-section">
       <div className="border-l-4 border-gray-400 pl-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold text-gray-900">配信別・コホート分析</h2>
-          <ScopeBadge />
+          <span className="rounded-md border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">専用の配信条件で集計</span>
         </div>
         <p className="mt-1 text-xs leading-5 text-gray-600">
-          ここから下の表・グラフは、上部の期間では絞り込まれません。
-          配信種別は下のボタン、合算するコホート月は該当グラフの専用条件で選択します。
+          このタブ内の配信種別と、各グラフのコホート月で集計します。
+          他のタブの期間指定は反映されません。
         </p>
       </div>
       {mailLoading ? (
