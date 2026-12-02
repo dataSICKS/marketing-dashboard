@@ -68,17 +68,32 @@ export default function LtvOptoutsPage() {
     return () => { document.title = previous; };
   }, []);
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(defaultFilters);
-  const [applied, setApplied] = useState<Draft>(draft);
+  const [filters, setFilters] = useState<Draft>(defaultFilters);
+  const [customerInput, setCustomerInput] = useState("");
+  const [composing, setComposing] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
+  const changeFilters = (patch: Partial<Draft>) => {
+    setFilters((current) => ({ ...current, ...patch }));
+    setPage(1);
+  };
+  useEffect(() => {
+    if (composing) return;
+    const timer = window.setTimeout(() => {
+      const customerCode = customerInput.trim();
+      setFilters((current) => current.customerCode === customerCode ? current : { ...current, customerCode });
+      setPage(1);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [customerInput, composing]);
+
   const params: GetLtvOptoutAnalysisParams = {
-    ...(applied.monthFrom && { monthFrom: applied.monthFrom }),
-    ...(applied.monthTo && { monthTo: applied.monthTo }),
-    ...(applied.optoutFrom && { optoutFrom: applied.optoutFrom }),
-    ...(applied.optoutTo && { optoutTo: applied.optoutTo }),
-    ...(applied.customerCode.trim() && { customerCode: applied.customerCode.trim() }),
+    ...(filters.monthFrom && { monthFrom: filters.monthFrom }),
+    ...(filters.monthTo && { monthTo: filters.monthTo }),
+    ...(filters.optoutFrom && { optoutFrom: filters.optoutFrom }),
+    ...(filters.optoutTo && { optoutTo: filters.optoutTo }),
+    ...(filters.customerCode && { customerCode: filters.customerCode }),
     page, pageSize,
   };
   const query = useGetLtvOptoutAnalysis(params, {
@@ -109,12 +124,7 @@ export default function LtvOptoutsPage() {
     },
   });
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(applied);
-  const rangeError = (draft.monthFrom && draft.monthTo && draft.monthFrom > draft.monthTo)
-    ? "初回購入月の開始が終了より後です。"
-    : (draft.optoutFrom && draft.optoutTo && draft.optoutFrom > draft.optoutTo) ? "解除推定日の開始が終了より後です。" : null;
-  const apply = () => { if (rangeError) return; setApplied(draft); setPage(1); };
-  const reset = () => { setDraft(EMPTY); setApplied(EMPTY); setPage(1); };
+  const reset = () => { setCustomerInput(""); setFilters(EMPTY); setPage(1); };
   const data = query.data;
 
   return (
@@ -153,51 +163,50 @@ export default function LtvOptoutsPage() {
           )}
 
           {/* Filters */}
-          <form className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4 flex flex-wrap items-end gap-3" style={{ border: "1px solid #EBEBEB" }}
-            onSubmit={(e) => { e.preventDefault(); apply(); }} data-testid="optout-filters">
+          <section className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4" style={{ border: "1px solid #EBEBEB" }}
+            aria-label="分析の絞り込み条件" data-testid="optout-filters">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(140px,0.6fr)_auto] items-start gap-x-4 gap-y-3">
             <Field label="初回購入月（観測上）">
-              <div className="w-full sm:w-80" data-testid="picker-purchase-month">
+              <div className="w-full min-w-0" data-testid="picker-purchase-month">
                 <EfoDateRangePicker
                   ariaLabel="初回購入月の期間"
                   accentColor="#D97706"
-                  value={toOptoutCalendarRange(draft.monthFrom, draft.monthTo, true)}
+                  value={toOptoutCalendarRange(filters.monthFrom, filters.monthTo, true)}
                   onChange={(range) => {
                     const { from, to } = fromOptoutCalendarRange(range, true);
-                    setDraft((current) => ({ ...current, monthFrom: from, monthTo: to }));
+                    changeFilters({ monthFrom: from, monthTo: to });
                   }}
                 />
-                <p className="mt-1 text-[10px] text-gray-400">選択した日付を含む月を、月単位で対象にします。</p>
               </div>
             </Field>
             <Field label="解除推定日">
-              <div className="w-full sm:w-80" data-testid="picker-optout-date">
+              <div className="w-full min-w-0" data-testid="picker-optout-date">
                 <EfoDateRangePicker
                   ariaLabel="解除推定日の期間"
                   accentColor="#D97706"
-                  value={toOptoutCalendarRange(draft.optoutFrom, draft.optoutTo)}
+                  value={toOptoutCalendarRange(filters.optoutFrom, filters.optoutTo)}
                   onChange={(range) => {
                     const { from, to } = fromOptoutCalendarRange(range);
-                    setDraft((current) => ({ ...current, optoutFrom: from, optoutTo: to }));
+                    changeFilters({ optoutFrom: from, optoutTo: to });
                   }}
                 />
               </div>
             </Field>
             <Field label="顧客番号（部分一致）">
-              <input type="text" value={draft.customerCode} onChange={(e) => setDraft({ ...draft, customerCode: e.target.value })}
-                placeholder="顧客番号を入力" className={`${inputCls} w-36 font-mono`} data-testid="input-customer-code" />
+              <input type="text" value={customerInput} onChange={(e) => setCustomerInput(e.target.value)}
+                onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
+                aria-label="顧客番号（部分一致）"
+                placeholder="顧客番号を入力" className={`${inputCls} h-[34px] w-full min-w-0 font-mono`} data-testid="input-customer-code" />
             </Field>
-            <div className="flex items-center gap-2">
-              <button type="submit" disabled={!!rangeError}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${dirty ? "bg-amber-400 text-white" : "border border-gray-200 bg-white text-gray-600"}`}
-                data-testid="button-apply-filters">条件を適用</button>
-              <button type="button" onClick={reset} className="text-xs text-amber-700 underline" data-testid="button-reset-filters">条件をクリア</button>
+            <div className="md:pt-5">
+              <button type="button" onClick={reset} className="h-[34px] whitespace-nowrap text-xs text-amber-700 underline" data-testid="button-reset-filters">条件をクリア</button>
             </div>
-            {rangeError && <p className="w-full text-xs text-red-600" role="alert">{rangeError}</p>}
-            {dirty && !rangeError && <p className="w-full text-[11px] text-amber-700" role="status">未適用の条件があります。「条件を適用」で反映されます。</p>}
-            <p className="w-full text-[11px] leading-5 text-gray-400">
-              この画面はLTV分析の絞り込みとは独立しており、全経路のデータのみを対象にします。解除日の絞り込みは、各顧客の最初の対象解除を選んだ後に適用されます。
+            </div>
+            <p className="mt-3 text-[11px] leading-5 text-gray-400">
+              条件は自動反映されます。初回購入月は選択した日付を含む月を対象にします。
+              この条件は顧客別分析に適用され、下部の配信別分析は全体集計です。
             </p>
-          </form>
+          </section>
 
           <SnapshotStatus customerStamp={data?.sources.fetchedAt} deliveryStamp={mailQuery.data?.coverage.fetchedAt} />
 
@@ -215,7 +224,7 @@ export default function LtvOptoutsPage() {
             </div>
           ) : (
             <Results data={data} fetching={query.isFetching} pageSize={pageSize}
-              onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} onReset={reset} hasFilters={JSON.stringify(applied) !== JSON.stringify(EMPTY)} />
+              onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} onReset={reset} hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
           )}
           <MailResults mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
             mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
@@ -230,9 +239,9 @@ const inputCls = "rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 text-xs text-gray-500">
+    <div className="flex min-w-0 flex-col gap-1 text-xs text-gray-500">
       <span>{label}</span>
-      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+      <div className="flex min-w-0 items-center gap-1.5">{children}</div>
     </div>
   );
 }
