@@ -39,6 +39,27 @@ function defaultFilters(): Draft {
 
 const nn = (v: number | null | undefined) => (v == null ? "判定不可" : formatNumber(v));
 const dateText = (v: string | null | undefined) => (v ? v.replace(/-/g, "/") : "不明");
+const snapshotIsOld = (stamp: string | undefined) => !!stamp && Date.now() - Date.parse(stamp) >= 600_000;
+
+function SnapshotStatus({ customerStamp, deliveryStamp }: { customerStamp?: string; deliveryStamp?: string }) {
+  const [, updateClock] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => updateClock((value) => value + 1), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const stamps = [customerStamp, deliveryStamp].filter((stamp): stamp is string => !!stamp);
+  if (!stamps.length) return null;
+  const old = stamps.some(snapshotIsOld);
+  const stampText = (stamp: string) => new Date(stamp).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", hour12: false });
+  return (
+    <div className={`text-xs leading-5 ${old ? "text-amber-800" : "text-gray-500"}`} role="status" data-testid="snapshot-status">
+      <div>データ取得日時：{stampText(customerStamp ?? deliveryStamp!)}（日本時間）
+        {customerStamp && deliveryStamp && customerStamp !== deliveryStamp && <span> ／ 配信別分析：{stampText(deliveryStamp)}</span>}
+      </div>
+      {old && <div>前回取得分を表示しています。新しいデータは取得後に自動反映します。更新できない状態が続いた場合は取得エラーを表示します。</div>}
+    </div>
+  );
+}
 
 export default function LtvOptoutsPage() {
   useEffect(() => {
@@ -61,7 +82,10 @@ export default function LtvOptoutsPage() {
     page, pageSize,
   };
   const query = useGetLtvOptoutAnalysis(params, {
-    query: { queryKey: getGetLtvOptoutAnalysisQueryKey(params), staleTime: 300000, refetchOnWindowFocus: false },
+    query: {
+      queryKey: getGetLtvOptoutAnalysisQueryKey(params), staleTime: 300000, refetchOnWindowFocus: false,
+      refetchInterval: (q) => snapshotIsOld(q.state.data?.sources.fetchedAt) ? 15_000 : 300_000,
+    },
   });
   // 配信×解除の分析は上の絞り込みの影響を受けない（全体の傾向を見るもの）ので、別の問い合わせにする。
   // 片方が落ちてももう片方は表示できる。
@@ -71,7 +95,10 @@ export default function LtvOptoutsPage() {
   const [scenarioKind, setScenarioKind] = useState<GetOptoutMailAnalysisScenarioKind>("step");
   const mailParams: GetOptoutMailAnalysisParams = { minEvents: 200, scenarioKind };
   const mailQuery = useGetOptoutMailAnalysis(mailParams, {
-    query: { queryKey: getGetOptoutMailAnalysisQueryKey(mailParams), staleTime: 300000, refetchOnWindowFocus: false },
+    query: {
+      queryKey: getGetOptoutMailAnalysisQueryKey(mailParams), staleTime: 300000, refetchOnWindowFocus: false,
+      refetchInterval: (q) => snapshotIsOld(q.state.data?.coverage.fetchedAt) ? 15_000 : 300_000,
+    },
   });
   const refresh = useRefreshLtvOptoutAnalysis({
     mutation: {
@@ -172,8 +199,11 @@ export default function LtvOptoutsPage() {
             </p>
           </form>
 
+          <SnapshotStatus customerStamp={data?.sources.fetchedAt} deliveryStamp={mailQuery.data?.coverage.fetchedAt} />
+
           {query.isLoading ? (
             <div className="flex flex-col gap-4" data-testid="optouts-loading">
+              <p className="text-xs text-gray-500" role="status">データを準備しています。サーバー起動後の初回は配信履歴の取得に時間がかかります。</p>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
               <Skeleton className="h-72 w-full" /><Skeleton className="h-64 w-full" />
             </div>

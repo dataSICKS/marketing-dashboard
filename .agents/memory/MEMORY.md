@@ -21,3 +21,4 @@
 - [Dashboard access policy](dashboard-access-policy.md) — Googleログイン＋認証アプリのコード確認を全員必須にし、指定3ドメインだけを完全一致で許可する方針。
 - [EFOの説明表示](efo-display-guidance.md) — CVR・到達率の件数と計算式の常時表示は見づらいと取り消された。定義の質問はまずチャットで説明する。
 - [診断シナリオのデザイン](diagnosis-flow-design.md) — Figma図を参考に分岐・合流を追える構造にし、配色は既存ダッシュボードに揃える。
+- [Opt-out refresh behavior](optout-refresh-behavior.md) — avoid blocking display reads on full source reloads; disclose snapshot age and retain shared work until all sources settle.

@@ -3,6 +3,7 @@ import type { OptoutRow } from "./newsletter-types.js";
 import { normalizeAnalysisDate, type MailHistory } from "./ltv-optout-analysis.js";
 import { fetchDeliveries, type DeliverySnapshot } from "./ma-deliveries-supabase.js";
 import { logger } from "./logger.js";
+import { RefreshingSnapshot } from "./refreshing-snapshot.js";
 
 const SPREADSHEET_ID = "1zITxm8hxMkjNYJb7CKqY1B7JzQWvv20N8afMBkZWVbU";
 const OPTOUT_SHEET = "20260101以降のオプトアウトリスト";
@@ -11,7 +12,6 @@ const OPTOUT_SHEET = "20260101以降のオプトアウトリスト";
  * `ma_raw` はMA管理画面からの直近エクスポートが貼られるだけで、2026-11時点で2,000行台しかなく、
  * 集計側（配信数で約22万通）の1%程度しか覆っていない。顧客ごとの通数を数えるには足りない。
  */
-const TTL_MS = 10 * 60 * 1000;
 const MAX_SOURCE_ROWS = 200000;
 
 interface AnalysisSnapshot {
@@ -22,9 +22,6 @@ interface AnalysisSnapshot {
   deliveries: DeliverySnapshot;
   fetchedAt: string;
 }
-
-let cache: { value: AnalysisSnapshot; expires: number } | null = null;
-let inFlight: Promise<AnalysisSnapshot> | null = null;
 
 const unavailableDeliveries = (error: string): DeliverySnapshot => ({
   events: [], from: null, to: null, rawRows: 0, excludedRows: 0, invalidRows: 0, available: false, error,
@@ -46,10 +43,7 @@ function toMailHistory(deliveries: DeliverySnapshot): MailHistory {
 }
 
 /** Read-only snapshots. No new tables, implicit purchase synchronization or DB writes. */
-export async function loadOptoutAnalysisSources(force = false): Promise<AnalysisSnapshot> {
-  if (inFlight) return inFlight;
-  if (!force && cache && cache.expires > Date.now()) return cache.value;
-  const request = (async (): Promise<AnalysisSnapshot> => {
+async function fetchSnapshot(): Promise<AnalysisSnapshot> {
     const optoutsPromise = (async () => {
       const connectors = new ReplitConnectors();
       const get = async (path: string) => {
@@ -85,13 +79,23 @@ export async function loadOptoutAnalysisSources(force = false): Promise<Analysis
         "配信履歴を取得できませんでした。メールの通数は判定せず、購入から解除までの月数のみ表示しています。",
       );
     });
-    const [optouts, deliveries] = await Promise.all([optoutsPromise, deliveriesPromise]);
-    const value = { optouts, mail: toMailHistory(deliveries), deliveries, fetchedAt: new Date().toISOString() };
-    // Cache degraded mail results too, preventing an outage from causing request storms.
-    cache = { value, expires: Date.now() + TTL_MS };
-    return value;
-  })();
-  inFlight = request;
-  try { return await request; }
-  finally { inFlight = null; }
+    // Keep the shared request alive until both sources settle. Otherwise a fast
+    // Sheets error releases the lock while the expensive delivery read continues.
+    const [optouts, deliveries] = await Promise.allSettled([optoutsPromise, deliveriesPromise]);
+    if (optouts.status === "rejected") throw optouts.reason;
+    if (deliveries.status === "rejected") throw deliveries.reason;
+    return {
+      optouts: optouts.value, mail: toMailHistory(deliveries.value),
+      deliveries: deliveries.value, fetchedAt: new Date().toISOString(),
+    };
+}
+
+const snapshots = new RefreshingSnapshot(fetchSnapshot, {
+  // Never replace a usable complete history with a degraded background result.
+  accept: (value, previous) => !previous?.deliveries.available || value.deliveries.available,
+  onBackgroundError: (err) => logger.warn({ err }, "Opt-out snapshot refresh failed; retaining previous snapshot"),
+});
+
+export function loadOptoutAnalysisSources(force = false): Promise<AnalysisSnapshot> {
+  return snapshots.get(force);
 }

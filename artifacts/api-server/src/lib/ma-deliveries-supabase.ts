@@ -58,7 +58,7 @@ export async function fetchDeliveries(): Promise<DeliverySnapshot> {
       throw new Error(`配信履歴の取得に失敗しました: ${error.message}`);
     }
     return (data ?? []) as Record<string, unknown>[];
-  }, { pageSize: PAGE, maxRows: MAX_ROWS })) {
+  }, { pageSize: PAGE, concurrency: 8, maxRows: MAX_ROWS })) {
     for (const row of data as Record<string, unknown>[]) {
       rawRows++;
       const outcome = classifyDeliveryRow(row);
