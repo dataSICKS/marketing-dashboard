@@ -163,13 +163,17 @@ export default function LtvOptoutsPage() {
           )}
 
           <Tabs value={activeTab} onValueChange={changeTab} className="flex flex-col gap-4 md:gap-5">
-            <div className="sticky top-0 z-20 bg-[#F8F8F8] pb-1">
-              <TabsList aria-label="メルマガ解除分析の切り替え" className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border border-gray-200 bg-white p-1.5">
+            <div className="sticky top-0 z-20 overflow-x-auto bg-[#F8F8F8]" style={{ borderBottom: "1px solid #EBEBEB" }}>
+              <TabsList aria-label="メルマガ解除分析の切り替え" className="flex h-auto min-w-max items-center justify-start gap-0 rounded-none bg-transparent p-0">
                 {ANALYSIS_TABS.map((tab) => (
                   <TabsTrigger key={tab.value} value={tab.value}
                     data-testid={`tab-optouts-${tab.value}`}
-                    className="min-h-11 whitespace-normal px-2 py-2 text-center text-[11px] leading-5 text-gray-500 md:px-4 md:text-sm data-[state=active]:bg-amber-50 data-[state=active]:text-amber-800 data-[state=active]:shadow-none">
+                    className="relative whitespace-nowrap rounded-none px-4 py-2.5 text-sm font-medium transition-all data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                    style={{ color: activeTab === tab.value ? "#D97706" : "#9CA3AF" }}>
                     {tab.label}
+                    {activeTab === tab.value && (
+                      <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full" style={{ background: YELLOW }} />
+                    )}
                   </TabsTrigger>
                 ))}
               </TabsList>
