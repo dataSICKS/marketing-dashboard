@@ -165,6 +165,13 @@ export default function LtvOptoutsPage() {
           {/* Filters */}
           <section className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4" style={{ border: "1px solid #EBEBEB" }}
             aria-label="分析の絞り込み条件" data-testid="optout-filters">
+            <div className="mb-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-gray-900">顧客別分析</h2>
+                <ScopeBadge filtered />
+              </div>
+              <p className="mt-1 text-xs leading-5 text-gray-500">以下の条件は、解除顧客のKPI・購入から解除までのグラフ・顧客別明細に反映されます。</p>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(140px,0.6fr)_auto] items-start gap-x-4 gap-y-3">
             <Field label="初回購入月（観測上）">
               <div className="w-full min-w-0" data-testid="picker-purchase-month">
@@ -226,6 +233,7 @@ export default function LtvOptoutsPage() {
             <Results data={data} fetching={query.isFetching} pageSize={pageSize}
               onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} onReset={reset} hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
           )}
+          {data && !query.isError && <SourceDiagnostics summary={data.summary} />}
           <MailResults mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
             mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
             scenarioKind={scenarioKind} onScenarioKind={setScenarioKind} />
@@ -236,6 +244,36 @@ export default function LtvOptoutsPage() {
 }
 
 const inputCls = "rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 focus-visible:outline-2 focus-visible:outline-amber-500";
+
+function ScopeBadge({ filtered = false }: { filtered?: boolean }) {
+  return (
+    <span className={`inline-flex shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+      filtered ? "border-amber-200 bg-amber-50 text-amber-800" : "border-gray-200 bg-gray-100 text-gray-600"
+    }`}>
+      {filtered ? "上部の条件を反映" : "上部の条件は対象外"}
+    </span>
+  );
+}
+
+function SourceDiagnostics({ summary: s }: { summary: LtvOptoutAnalysis["summary"] }) {
+  return (
+    <section className="mt-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 md:p-5" data-testid="section-diagnostics">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-bold text-gray-900">参考：データ全体の照合状況</h2>
+        <ScopeBadge />
+      </div>
+      <p className="mt-1 text-xs leading-5 text-gray-500">元データ全体の確認用です。期間・顧客番号を変更しても、ここに表示される件数は変わりません。</p>
+      <dl className="mt-3 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+        <Stat label="購入顧客（全経路）" value={s.purchaseCustomers} testId="diag-purchase" />
+        <Stat label="解除顧客" value={s.optoutCustomers} testId="diag-optout" />
+        <Stat label="購入データと照合できない解除" value={s.unmatchedOptoutCustomers} testId="diag-unmatched" />
+        <Stat label="初回購入月が不明" value={s.unknownPurchaseMonthCustomers} testId="diag-unknown-month" />
+        <Stat label="初回購入前の解除のみ" value={s.beforePurchaseOnlyCustomers} testId="diag-before-purchase" />
+      </dl>
+      <p className="mt-3 text-[11px] leading-5 text-gray-500">件数は顧客単位です。「購入顧客」と「解除顧客」は母集団が異なるため、この2つを割って解除率にはできません。</p>
+    </section>
+  );
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -269,22 +307,6 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
         <Kpi label="累計配信数が判定不可" value={formatNumber(s.cumulativeUnknownCustomers)} unit="人" sub="履歴が部分的なため" testId="kpi-cumulative-unknown" />
       </div>
 
-      {/* Source-wide diagnostics */}
-      <section className="bg-white rounded-xl p-4 md:p-5" style={CARD} data-testid="section-diagnostics">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <h2 className="text-sm font-bold text-gray-900">データ全体の照合状況</h2>
-          <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">データ全体・絞り込み条件の影響なし</span>
-        </div>
-        <dl className="mt-3 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
-          <Stat label="購入顧客（全経路）" value={s.purchaseCustomers} testId="diag-purchase" />
-          <Stat label="解除顧客" value={s.optoutCustomers} testId="diag-optout" />
-          <Stat label="購入データと照合できない解除" value={s.unmatchedOptoutCustomers} testId="diag-unmatched" />
-          <Stat label="初回購入月が不明" value={s.unknownPurchaseMonthCustomers} testId="diag-unknown-month" />
-          <Stat label="初回購入前の解除のみ" value={s.beforePurchaseOnlyCustomers} testId="diag-before-purchase" />
-        </dl>
-        <p className="mt-3 text-[11px] leading-5 text-gray-400">件数はすべて顧客単位（定期の件数ではありません）。1顧客1行で、初回購入以降の最初の解除を採用しています。</p>
-      </section>
-
       {empty ? (
         <div className="bg-white rounded-xl p-10 text-center text-sm text-gray-500" style={CARD} data-testid="optouts-empty">
           条件に一致する解除顧客はいません。
@@ -293,7 +315,10 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
       ) : (
         <>
           <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-month-distribution">
-            <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
+              <ScopeBadge filtered />
+            </div>
             <p className="mt-0.5 text-xs text-gray-400">解除顧客の人数（初回購入月＝1ヶ月目）。割合は分析対象 {formatNumber(s.analyzedCustomers)} 人に占める比率で、解除率ではありません。</p>
             <div className="mt-3">{data.monthDistribution.length ? <MonthDistributionChart buckets={data.monthDistribution} /> : <NoChart />}</div>
           </section>
@@ -311,7 +336,17 @@ function MailResults({ mail, mailLoading, mailError, mailErrorText, onRetryMail,
   scenarioKind: GetOptoutMailAnalysisScenarioKind; onScenarioKind: (kind: GetOptoutMailAnalysisScenarioKind) => void;
 }) {
   return (
-    <div className="flex flex-col gap-4 md:gap-5">
+    <div className="mt-2 flex flex-col gap-4 border-t-2 border-gray-200 pt-5 md:gap-5" data-testid="delivery-analysis-section">
+      <div className="border-l-4 border-gray-400 pl-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-bold text-gray-900">配信別・コホート分析</h2>
+          <ScopeBadge />
+        </div>
+        <p className="mt-1 text-xs leading-5 text-gray-600">
+          ここから下の表・グラフは、上部の期間・顧客番号では絞り込まれません。
+          配信種別は下のボタン、合算するコホート月は該当グラフの専用条件で選択します。
+        </p>
+      </div>
       {mailLoading ? (
         <div className="flex flex-col gap-4" data-testid="optout-mail-loading">
           <Skeleton className="h-72 w-full" /><Skeleton className="h-64 w-full" />
@@ -325,7 +360,7 @@ function MailResults({ mail, mailLoading, mailError, mailErrorText, onRetryMail,
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2" data-testid="filter-scenario-kind">
-            <span className="text-xs text-gray-500">集計する配信</span>
+            <span className="text-xs font-medium text-gray-600">このエリアの配信種別</span>
             {([
               { value: "step", label: "ステップ配信のみ", hint: "既定。顧客ごとに起動して長期間に分散する配信" },
               { value: "blast", label: "一斉配信のみ", hint: "1〜2日で出し切る配信" },
@@ -360,7 +395,10 @@ function CustomerTable({ data, pageSize, onPage, onPageSize }: { data: LtvOptout
   return (
     <section className="bg-white rounded-xl overflow-hidden" style={CARD} data-testid="card-customers">
       <div className="px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-2" style={{ borderBottom: "1px solid #F3F4F6" }}>
-        <h2 className="text-sm font-bold text-gray-900">顧客別の明細 <span className="ml-1 text-xs font-normal text-gray-400">{formatNumber(data.summary.analyzedCustomers)} 人</span></h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-bold text-gray-900">顧客別の明細 <span className="ml-1 text-xs font-normal text-gray-400">{formatNumber(data.summary.analyzedCustomers)} 人</span></h2>
+          <ScopeBadge filtered />
+        </div>
         <label className="flex items-center gap-2 text-xs text-gray-500">表示件数
           <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className={inputCls} data-testid="select-page-size">
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}件</option>)}
