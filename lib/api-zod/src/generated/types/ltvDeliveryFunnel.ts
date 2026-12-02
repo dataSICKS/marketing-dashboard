@@ -5,8 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { DeliveryFunnelBreakdown } from "./deliveryFunnelBreakdown";
+import type { DeliveryFunnelCohort } from "./deliveryFunnelCohort";
 
 export interface LtvDeliveryFunnel {
+  /** Exact partition of optedOut, including unmatched purchase records, unknown month, and opt-outs before purchase */
+  purchaseAgeBreakdown: DeliveryFunnelBreakdown[];
+  /** Same recipient cohort as the top KPI, grouped by earliest purchase month including unknown */
+  purchaseCohorts: DeliveryFunnelCohort[];
   available: boolean;
   /**
    * Inclusive start for both delivery and opt-out events

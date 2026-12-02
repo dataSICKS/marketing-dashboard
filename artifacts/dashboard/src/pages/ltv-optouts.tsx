@@ -11,6 +11,7 @@ import type {
 import { RefreshCw, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthDistributionChart } from "@/components/LtvOptoutCharts";
+import { DeliveryFunnelBreakdown } from "@/components/DeliveryFunnelBreakdown";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
 import { LtvPurchaseCohorts } from "@/components/LtvPurchaseCohorts";
 import { formatNumber, formatDate } from "@/lib/format";
@@ -188,7 +189,7 @@ export default function LtvOptoutsPage() {
                 <h2 className="text-sm font-bold text-gray-900">配信・解除の分析条件</h2>
                 <ScopeBadge filtered />
               </div>
-              <p className="mt-1 text-xs leading-5 text-gray-500">KPIは期間内に配信された顧客が対象です。初回購入月を指定した場合は、分母・分子ともその購入顧客に限定します。下の購入分析は、解除推定日で期間を絞り込みます。他のタブには反映されません。</p>
+              <p className="mt-1 text-xs leading-5 text-gray-500">KPI・購入状況の内訳・購入月別コホートは、同じ配信対象者と確認できた解除顧客を基準に集計します。初回購入月を指定すると、この母集団をその購入コホートに絞ります。他のタブには反映されません。</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3">
             <Field label="初回購入月（観測上）">
@@ -238,8 +239,7 @@ export default function LtvOptoutsPage() {
               <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={() => query.refetch()} data-testid="button-retry-query">再読み込み</button></div>
             </div>
           ) : (
-            <Results data={data} fetching={query.isFetching} onReset={reset}
-              hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
+            <Results data={data} fetching={query.isFetching} />
           )}
           {data && !query.isError && <SourceDiagnostics summary={data.summary} />}
           </TabsContent>
@@ -276,9 +276,10 @@ function ScopeBadge({ filtered = false }: { filtered?: boolean }) {
 
 function SourceDiagnostics({ summary: s }: { summary: LtvOptoutAnalysis["summary"] }) {
   return (
-    <section className="mt-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 md:p-5" data-testid="section-diagnostics">
+    <details className="mt-2 rounded-xl border border-dashed border-gray-300 bg-gray-50 p-4 md:p-5" data-testid="section-diagnostics">
+      <summary className="cursor-pointer text-sm font-bold text-gray-900">参考：購入データ全体の照合状況</summary>
+      <div className="pt-2">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-sm font-bold text-gray-900">参考：データ全体の照合状況</h2>
         <ScopeBadge />
       </div>
       <p className="mt-1 text-xs leading-5 text-gray-500">元データ全体の確認用です。上部の期間を変更しても、ここに表示される件数は変わりません。</p>
@@ -289,10 +290,10 @@ function SourceDiagnostics({ summary: s }: { summary: LtvOptoutAnalysis["summary
         <Stat label="初回購入前の解除のみ" value={s.beforePurchaseOnlyCustomers} testId="diag-before-purchase" />
       </dl>
       <p className="mt-3 text-[11px] leading-5 text-gray-500">
-        件数は顧客単位です。「購入顧客」と「解除顧客」は母集団が違うので、この2つを割っても解除率にはなりません。
-        解除率は上部の<strong>「配信後の解除率」</strong>（同じ対象・期間の配信顧客と解除顧客から算出）を見てください。
+        件数は購入データ全体の参考値です。購入顧客と解除顧客は母集団が異なるため、ここから解除率は算出しません。
       </p>
-    </section>
+      </div>
+    </details>
   );
 }
 
@@ -305,11 +306,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Results({ data, fetching, onReset, hasFilters }: {
-  data: LtvOptoutAnalysis; fetching: boolean; onReset: () => void; hasFilters: boolean;
+function Results({ data, fetching }: {
+  data: LtvOptoutAnalysis; fetching: boolean;
 }) {
   const { sources: src, summary: s, deliveryFunnel: funnel } = data;
-  const empty = s.analyzedCustomers === 0;
   const limitedObservation = src.mailAvailable && !!funnel && (
     (!!funnel.from && ((!!src.mailFrom && funnel.from < src.mailFrom) || (!!src.optoutFrom && funnel.from < src.optoutFrom))) ||
     (!!funnel.to && ((!!src.mailTo && funnel.to > src.mailTo) || (!!src.optoutTo && funnel.to > src.optoutTo)))
@@ -319,7 +319,7 @@ function Results({ data, fetching, onReset, hasFilters }: {
       {!src.mailAvailable && (
         <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 px-4 py-3 text-xs leading-5 text-red-700" style={{ border: "1px solid #FECACA" }} data-testid="alert-mail-unavailable">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <div>配信履歴を取得できませんでした。配信対象顧客数・配信後の解除顧客数・解除率は判定できません。初回購入からの月数の分析は利用できます。
+          <div>配信履歴を取得できませんでした。配信対象顧客数・配信後の解除顧客数・解除率、および配信対象ベースの購入状況内訳は判定できません。旧購入照合データは参考欄にのみ表示します。
             {src.mailError && <span className="block break-all text-red-600/80">詳細: {src.mailError}</span>}</div>
         </div>
       )}
@@ -340,37 +340,32 @@ function Results({ data, fetching, onReset, hasFilters }: {
           <Kpi label="② うち、配信後に解除した顧客" value={funnel?.optedOut == null ? "—" : formatNumber(funnel.optedOut)} unit="人"
             sub="①のうち、同じ期間内に配信翌日以降の解除を確認" testId="kpi-delivery-optouts" />
           <Kpi label="③ 配信後の解除率（確認分）" value={funnel?.rate == null ? "—" : `${(funnel.rate * 100).toFixed(2)}%`} unit="" accent
-            sub={funnel?.recipients == null ? "配信履歴を取得できないため判定不可"
+            sub={funnel?.recipients == null || funnel.optedOut == null ? "配信履歴または解除件数が取得できないため判定不可"
               : funnel.recipients === 0 ? "配信対象が0人のため算出できません"
-              : `${formatNumber(funnel.optedOut ?? 0)} 人 ÷ ${formatNumber(funnel.recipients)} 人（② ÷ ①）`}
+              : `${formatNumber(funnel.optedOut)} 人 ÷ ${formatNumber(funnel.recipients)} 人（② ÷ ①）`}
             testId="kpi-delivery-optout-rate" />
         </div>
         <div className="text-[11px] leading-5 text-gray-500" data-testid="delivery-funnel-definition">
-          <p>同じ対象・期間で集計しています。解除は期間内の初回配信以降で最初に確認された解除です。
+          <p>3つのKPIと下の内訳・購入月コホートは、同じ期間・配信対象母集団で集計します。購入状況の内訳は解除KPIの全件を分解し、購入月コホートは配信対象・解除をそれぞれ合計KPIに照合します。解除は期間内の初回配信以降で最初に確認された解除です。
             {funnel?.sameDayUnknown == null ? "同日の配信と解除の人数も判定できません。" : `同日の配信と解除は前後不明のため、${formatNumber(funnel.sameDayUnknown)} 人を②に含めていません（①には含みます）。`}
             メールが解除の原因だと断定する数字ではありません。</p>
           <p>記録の収録範囲：配信 {src.mailFrom ?? "不明"} ～ {src.mailTo ?? "不明"} ／ 解除 {src.optoutFrom ?? "不明"} ～ {src.optoutTo ?? "不明"}。未取得の履歴や収録範囲外の反応は含みません。</p>
         </div>
       </section>
 
-      {empty ? (
-        <div className="bg-white rounded-xl p-10 text-center text-sm text-gray-500" style={CARD} data-testid="optouts-empty">
-          購入データと照合できる解除顧客は、この条件ではいません。上のKPIは購入照合のない配信顧客も含みます（初回購入月の指定時を除く）。
-          {hasFilters && <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={onReset} data-testid="button-empty-reset">条件をクリア</button></div>}
-        </div>
-      ) : (
-        <>
-          <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-month-distribution">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
-              <ScopeBadge filtered />
-            </div>
-            <p className="mt-0.5 text-xs text-gray-500">購入データと照合できた解除顧客 {formatNumber(s.analyzedCustomers)} 人の内訳／初回購入月＝1ヶ月目。上の配信対象ベースのKPIとは対象が異なります。</p>
+      <DeliveryFunnelBreakdown funnel={funnel} />
+      <details className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3" data-testid="legacy-purchase-reference">
+        <summary className="cursor-pointer text-xs font-semibold text-gray-600">旧集計（購入照合済み解除のみ）の参考を見る</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-[11px] leading-5 text-gray-500">以下は購入データと照合できた解除だけを対象とする旧集計です。上部KPI・新しい内訳との母集団は異なり、解除総数の説明には使いません。</p>
+          <section className="min-w-0 rounded-xl bg-white p-4 md:p-6" style={CARD} data-testid="card-month-distribution">
+            <h2 className="text-sm font-bold text-gray-900">購入照合済み顧客：初回購入から解除までの月数</h2>
+            <p className="mt-0.5 text-xs text-gray-500">旧購入月グラフ ／ 購入照合済み {formatNumber(s.analyzedCustomers)} 人</p>
             <div className="mt-3">{data.monthDistribution.length ? <MonthDistributionChart buckets={data.monthDistribution} /> : <NoChart />}</div>
           </section>
           <LtvPurchaseCohorts rows={data.purchaseMonthCohorts} />
-        </>
-      )}
+        </div>
+      </details>
 
     </div>
   );

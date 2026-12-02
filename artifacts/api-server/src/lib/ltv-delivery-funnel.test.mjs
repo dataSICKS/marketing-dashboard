@@ -74,3 +74,24 @@ test("a delivery outage is unknown, an empty period has zero recipients and no r
   assert.equal(normalized.recipients, 1);
   assert.equal(normalized.rate, 1);
 });
+
+test("primary purchase-age and cohort tables partition the EXACT KPI, keeping unmatched, unknown and pre-purchase opt-outs", () => {
+  const rows = ["known", "unmatched", "unknown", "future", "no-out"].map((code) => [code, "2026-07-01"]);
+  const optouts = ["known", "unmatched", "unknown", "future"].map((code) => out(code, "2026-07-02"));
+  const purchases = [purchase("known", "2026-01-01"), purchase("unknown", "invalid"),
+    purchase("future", "2026-09-01"), purchase("no-out", "2026-01-01")];
+  const r = run(rows, optouts, purchases);
+  assert.equal(r.optedOut, 4);
+  assert.equal(r.purchaseAgeBreakdown.reduce((n, b) => n + b.count, 0), r.optedOut);
+  assert.equal(r.purchaseCohorts.reduce((n, b) => n + b.recipients, 0), r.recipients);
+  assert.equal(r.purchaseCohorts.reduce((n, b) => n + b.optedOut, 0), r.optedOut);
+  assert.deepEqual(new Set(r.purchaseAgeBreakdown.map((b) => b.key)),
+    new Set(["month_7", "no_purchase", "unknown_month", "before_purchase"]));
+  assert.equal(r.purchaseAgeBreakdown.reduce((n, b) => n + b.share, 0), 1);
+  for (const cohort of r.purchaseCohorts) assert.equal(cohort.rate, cohort.optedOut / cohort.recipients);
+  const selected = run(rows, optouts, purchases, { ...period, monthFrom: "2026-01", monthTo: "2026-01" });
+  assert.equal(selected.recipients, 2);
+  assert.equal(selected.optedOut, 1);
+  assert.deepEqual(selected.purchaseCohorts, [{ month: "2026-01", recipients: 2, optedOut: 1, rate: 0.5 }]);
+  assert.equal(selected.purchaseAgeBreakdown[0].count, selected.optedOut);
+});

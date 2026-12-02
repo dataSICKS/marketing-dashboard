@@ -122,13 +122,44 @@ export function analyzeOptoutTiming(
   }
   let funnelOptouts = 0;
   let funnelSameDay = 0;
+  const confirmedFunnelOptouts = new Map<string, string>();
   for (const [code, firstDelivery] of firstDeliveries) {
     // Fix the FIRST eligible event before counting: do not skip an ambiguous
     // same-day opt-out and promote a later re-opt-out to a confirmed conversion.
     const firstOptout = [...(events.get(code) ?? [])].filter((date) => date >= firstDelivery).sort()[0];
     if (!firstOptout || (funnelTo && firstOptout > funnelTo)) continue;
     if (firstOptout === firstDelivery) funnelSameDay++;
-    else funnelOptouts++;
+    else {
+      funnelOptouts++;
+      confirmedFunnelOptouts.set(code, firstOptout);
+    }
+  }
+  // Build every primary chart from exactly the same confirmed-customer map
+  // as the KPI. Unknown purchase information must not silently remove anyone.
+  const ageCounts = new Map<string, { key: string; label: string; count: number; order: number }>();
+  const funnelCohorts = new Map<string, { month: string; recipients: number; optedOut: number }>();
+  for (const code of firstDeliveries.keys()) {
+    const purchase = customers.get(code);
+    const month = purchase?.firstMonth ?? "unknown";
+    const cohort = funnelCohorts.get(month) ?? { month, recipients: 0, optedOut: 0 };
+    cohort.recipients++;
+    const optout = confirmedFunnelOptouts.get(code);
+    if (optout) {
+      cohort.optedOut++;
+      let key: string, label: string, order: number;
+      if (!purchase) { key = "no_purchase"; label = "購入データなし"; order = 1_000_001; }
+      else if (!purchase.firstMonth) { key = "unknown_month"; label = "購入月不明"; order = 1_000_002; }
+      else if (optout < `${purchase.firstMonth}-01`) { key = "before_purchase"; label = "購入前の解除"; order = 1_000_000; }
+      else {
+        const index = (Number(optout.slice(0, 4)) - Number(purchase.firstMonth.slice(0, 4))) * 12
+          + Number(optout.slice(5, 7)) - Number(purchase.firstMonth.slice(5, 7)) + 1;
+        key = `month_${index}`; label = `${index}ヶ月目`; order = index;
+      }
+      const age = ageCounts.get(key) ?? { key, label, count: 0, order };
+      age.count++;
+      ageCounts.set(key, age);
+    }
+    funnelCohorts.set(month, cohort);
   }
   const deliveryFunnel = {
     available: mail.available,
@@ -137,6 +168,10 @@ export function analyzeOptoutTiming(
     optedOut: mail.available ? funnelOptouts : null,
     sameDayUnknown: mail.available ? funnelSameDay : null,
     rate: mail.available && firstDeliveries.size ? funnelOptouts / firstDeliveries.size : null,
+    purchaseAgeBreakdown: [...ageCounts.values()].sort((a, b) => a.order - b.order)
+      .map(({ key, label, count }) => ({ key, label, count, share: funnelOptouts ? count / funnelOptouts : 0 })),
+    purchaseCohorts: [...funnelCohorts.values()].sort((a, b) => a.month.localeCompare(b.month))
+      .map((cohort) => ({ ...cohort, rate: cohort.recipients ? cohort.optedOut / cohort.recipients : null })),
   };
 
   let unmatchedOptoutCustomers = 0, unknownPurchaseMonthCustomers = 0, beforePurchaseOnlyCustomers = 0;

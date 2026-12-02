@@ -5,8 +5,13 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { GetSameDayStepDeliveriesFollowupDays } from "./getSameDayStepDeliveriesFollowupDays";
 
 export type GetSameDayStepDeliveriesParams = {
+  /**
+   * Fixed follow-up after each index delivery day; non-overlapping windows per customer
+   */
+  followupDays?: GetSameDayStepDeliveriesFollowupDays;
   /**
    * Inclusive delivery date YYYY-MM-DD; omitted means earliest recorded step delivery
    */

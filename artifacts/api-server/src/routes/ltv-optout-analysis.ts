@@ -15,6 +15,7 @@ import { normalizeNewsletterDate } from "../lib/newsletter-date.js";
 import { logger } from "../lib/logger.js";
 import { AnalysisResultCache } from "../lib/analysis-result-cache.js";
 import { analyzeSameDayStepDeliveries } from "../lib/same-day-step-deliveries.js";
+import { analyzeStepDeliveryOutcomes } from "../lib/step-delivery-outcomes.js";
 
 /**
  * オプトアウトのデータが始まる日。元のBigQueryクエリが `imported_date >= 2026-01-01` 起点で、
@@ -63,7 +64,12 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
   const mailResults = new AnalysisResultCache<ReturnType<typeof GetOptoutMailAnalysisResponse.parse>>();
   const sameDayResults = new AnalysisResultCache<ReturnType<typeof GetSameDayStepDeliveriesResponse.parse>>();
   router.get("/ltv/same-day-step-deliveries", async (req, res): Promise<void> => {
-    const parsed = GetSameDayStepDeliveriesQueryParams.safeParse(req.query);
+    // Generated numeric-enum query schemas do not coerce wire-format strings.
+    // Leave arrays/objects untouched so malformed repeated parameters still fail.
+    const parsed = GetSameDayStepDeliveriesQueryParams.safeParse({
+      ...req.query,
+      followupDays: typeof req.query.followupDays === "string" ? Number(req.query.followupDays) : req.query.followupDays,
+    });
     const validDate = (value?: string) => value === undefined ||
       /^\d{4}-\d{2}-\d{2}$/.test(value) && normalizeAnalysisDate(value) !== null;
     if (!parsed.success || !validDate(parsed.data.from) || !validDate(parsed.data.to) ||
@@ -79,8 +85,18 @@ export function createLtvOptoutRouter(loadPurchases: LoadPurchases): IRouter {
       if (cached) { res.json(cached); return; }
       const events = snapshot.deliveries.events;
       const steps = filterByKind(events, scenarioKinds(summarizeScenarios(events)), "step");
+      const latestOptout = snapshot.optouts.map((row) => row.optoutDate).filter((date) => normalizeAnalysisDate(date) === date).sort().at(-1);
+      // Conservative bounds from known recorded dates, not an assertion that CSVs
+      // cover every date/scenario. Do not fabricate mature retention after the last record.
+      const observationTo = latestOptout && snapshot.deliveries.to
+        ? [latestOptout, snapshot.deliveries.to, normalizeAnalysisDate(snapshot.fetchedAt)!].sort()[0] : null;
       const result = GetSameDayStepDeliveriesResponse.parse(
-        analyzeSameDayStepDeliveries(steps, parsed.data, snapshot.fetchedAt),
+        {
+          ...analyzeSameDayStepDeliveries(steps, parsed.data, snapshot.fetchedAt),
+          outcomes: analyzeStepDeliveryOutcomes(steps, snapshot.optouts, {
+            ...parsed.data, observationFrom: OPTOUT_DATA_FROM, observationTo,
+          }),
+        },
       );
       sameDayResults.set(key, [snapshot], result);
       res.json(result);

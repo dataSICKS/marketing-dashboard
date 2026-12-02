@@ -35,7 +35,58 @@ export interface SameDayStepDistribution {
   deliveries: number;
 }
 
+export interface StepOutcomeMetrics {
+  /** Mature non-overlapping customer follow-up windows; person-opportunities not unique people */
+  opportunities: number;
+  /** Unique customers in these opportunities; not additive across groups */
+  customers: number;
+  /** First opt-out strictly after the index day and within the fixed follow-up */
+  optouts: number;
+  /**
+   * optouts divided by opportunities; null for zero denominator
+   * @nullable
+   */
+  rate: number | null;
+}
+
+export interface StepOutcomeGroup {
+  key: string;
+  label: string;
+  /** All customer-day send opportunities in this group before follow-up eligibility exclusions */
+  candidateOpportunities: number;
+  /** candidateOpportunities minus metrics.opportunities */
+  excludedOpportunities: number;
+  metrics: StepOutcomeMetrics;
+}
+
+export interface StepOutcomePeriod {
+  period: string;
+  metrics: StepOutcomeMetrics;
+}
+
+export type SameDayStepOutcomesExcluded = {
+  overlapping: number;
+  alreadyOptedOut: number;
+  sameDayUnknown: number;
+  immature: number;
+  beforeObservation: number;
+};
+
+export interface SameDayStepOutcomes {
+  windowDays: number;
+  /** @nullable */
+  observationFrom: string | null;
+  /** @nullable */
+  observationTo: string | null;
+  summary: StepOutcomeMetrics;
+  bySendCount: StepOutcomeGroup[];
+  daily: StepOutcomePeriod[];
+  monthly: StepOutcomePeriod[];
+  excluded: SameDayStepOutcomesExcluded;
+}
+
 export interface SameDayStepAnalysis {
+  outcomes: SameDayStepOutcomes;
   /** @nullable */
   from: string | null;
   /** @nullable */
@@ -351,7 +402,27 @@ export interface LtvOptoutCustomer {
   mailStatus: LtvOptoutCustomerMailStatus;
 }
 
+export interface DeliveryFunnelBreakdown {
+  key: string;
+  label: string;
+  count: number;
+  share: number;
+}
+
+export interface DeliveryFunnelCohort {
+  /** ISO first purchase month */
+  month: string;
+  recipients: number;
+  optedOut: number;
+  /** @nullable */
+  rate: number | null;
+}
+
 export interface LtvDeliveryFunnel {
+  /** Exact partition of optedOut, including unmatched purchase records, unknown month, and opt-outs before purchase */
+  purchaseAgeBreakdown: DeliveryFunnelBreakdown[];
+  /** Same recipient cohort as the top KPI, grouped by earliest purchase month including unknown */
+  purchaseCohorts: DeliveryFunnelCohort[];
   available: boolean;
   /**
    * Inclusive start for both delivery and opt-out events
@@ -1700,6 +1771,10 @@ export const GetOptoutMailAnalysisScenarioKind = {
 
 export type GetSameDayStepDeliveriesParams = {
   /**
+   * Fixed follow-up after each index delivery day; non-overlapping windows per customer
+   */
+  followupDays?: GetSameDayStepDeliveriesFollowupDays;
+  /**
    * Inclusive delivery date YYYY-MM-DD; omitted means earliest recorded step delivery
    */
   from?: string;
@@ -1708,6 +1783,16 @@ export type GetSameDayStepDeliveriesParams = {
    */
   to?: string;
 };
+
+export type GetSameDayStepDeliveriesFollowupDays =
+  (typeof GetSameDayStepDeliveriesFollowupDays)[keyof typeof GetSameDayStepDeliveriesFollowupDays];
+
+export const GetSameDayStepDeliveriesFollowupDays = {
+  NUMBER_1: 1,
+  NUMBER_3: 3,
+  NUMBER_7: 7,
+  NUMBER_14: 14,
+} as const;
 
 export type SyncLtvParams = {
   /**

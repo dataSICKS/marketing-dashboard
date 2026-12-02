@@ -888,6 +888,30 @@ export const GetLtvOptoutAnalysisResponse = zod.object({
     deliveryTargetOptoutRate: zod.number().nullish(),
   }),
   deliveryFunnel: zod.object({
+    purchaseAgeBreakdown: zod
+      .array(
+        zod.object({
+          key: zod.string(),
+          label: zod.string(),
+          count: zod.number(),
+          share: zod.number(),
+        }),
+      )
+      .describe(
+        "Exact partition of optedOut, including unmatched purchase records, unknown month, and opt-outs before purchase",
+      ),
+    purchaseCohorts: zod
+      .array(
+        zod.object({
+          month: zod.string().describe("ISO first purchase month"),
+          recipients: zod.number(),
+          optedOut: zod.number(),
+          rate: zod.number().nullable(),
+        }),
+      )
+      .describe(
+        "Same recipient cohort as the top KPI, grouped by earliest purchase month including unknown",
+      ),
     available: zod.boolean(),
     from: zod
       .string()
@@ -1390,7 +1414,15 @@ export const GetOptoutMailAnalysisResponse = zod.object({
 /**
  * @summary Completed step emails grouped by customer and JST delivery day, independently of opt-out cohorts
  */
+export const getSameDayStepDeliveriesQueryFollowupDaysDefault = 7;
+
 export const GetSameDayStepDeliveriesQueryParams = zod.object({
+  followupDays: zod
+    .union([zod.literal(1), zod.literal(3), zod.literal(7), zod.literal(14)])
+    .default(getSameDayStepDeliveriesQueryFollowupDaysDefault)
+    .describe(
+      "Fixed follow-up after each index delivery day; non-overlapping windows per customer",
+    ),
   from: zod.coerce
     .string()
     .optional()
@@ -1406,6 +1438,134 @@ export const GetSameDayStepDeliveriesQueryParams = zod.object({
 });
 
 export const GetSameDayStepDeliveriesResponse = zod.object({
+  outcomes: zod.object({
+    windowDays: zod.number(),
+    observationFrom: zod.string().nullable(),
+    observationTo: zod.string().nullable(),
+    summary: zod.object({
+      opportunities: zod
+        .number()
+        .describe(
+          "Mature non-overlapping customer follow-up windows; person-opportunities not unique people",
+        ),
+      customers: zod
+        .number()
+        .describe(
+          "Unique customers in these opportunities; not additive across groups",
+        ),
+      optouts: zod
+        .number()
+        .describe(
+          "First opt-out strictly after the index day and within the fixed follow-up",
+        ),
+      rate: zod
+        .number()
+        .nullable()
+        .describe(
+          "optouts divided by opportunities; null for zero denominator",
+        ),
+    }),
+    bySendCount: zod.array(
+      zod.object({
+        key: zod.string(),
+        label: zod.string(),
+        candidateOpportunities: zod
+          .number()
+          .describe(
+            "All customer-day send opportunities in this group before follow-up eligibility exclusions",
+          ),
+        excludedOpportunities: zod
+          .number()
+          .describe("candidateOpportunities minus metrics.opportunities"),
+        metrics: zod.object({
+          opportunities: zod
+            .number()
+            .describe(
+              "Mature non-overlapping customer follow-up windows; person-opportunities not unique people",
+            ),
+          customers: zod
+            .number()
+            .describe(
+              "Unique customers in these opportunities; not additive across groups",
+            ),
+          optouts: zod
+            .number()
+            .describe(
+              "First opt-out strictly after the index day and within the fixed follow-up",
+            ),
+          rate: zod
+            .number()
+            .nullable()
+            .describe(
+              "optouts divided by opportunities; null for zero denominator",
+            ),
+        }),
+      }),
+    ),
+    daily: zod.array(
+      zod.object({
+        period: zod.string(),
+        metrics: zod.object({
+          opportunities: zod
+            .number()
+            .describe(
+              "Mature non-overlapping customer follow-up windows; person-opportunities not unique people",
+            ),
+          customers: zod
+            .number()
+            .describe(
+              "Unique customers in these opportunities; not additive across groups",
+            ),
+          optouts: zod
+            .number()
+            .describe(
+              "First opt-out strictly after the index day and within the fixed follow-up",
+            ),
+          rate: zod
+            .number()
+            .nullable()
+            .describe(
+              "optouts divided by opportunities; null for zero denominator",
+            ),
+        }),
+      }),
+    ),
+    monthly: zod.array(
+      zod.object({
+        period: zod.string(),
+        metrics: zod.object({
+          opportunities: zod
+            .number()
+            .describe(
+              "Mature non-overlapping customer follow-up windows; person-opportunities not unique people",
+            ),
+          customers: zod
+            .number()
+            .describe(
+              "Unique customers in these opportunities; not additive across groups",
+            ),
+          optouts: zod
+            .number()
+            .describe(
+              "First opt-out strictly after the index day and within the fixed follow-up",
+            ),
+          rate: zod
+            .number()
+            .nullable()
+            .describe(
+              "optouts divided by opportunities; null for zero denominator",
+            ),
+        }),
+      }),
+    ),
+    excluded: zod.object({
+      overlapping: zod.number(),
+      alreadyOptedOut: zod.number(),
+      sameDayUnknown: zod.number(),
+      immature: zod.number(),
+      beforeObservation: zod.number(),
+    }),
+  }),
   from: zod.string().nullable(),
   to: zod.string().nullable(),
   availableFrom: zod.string().nullable(),

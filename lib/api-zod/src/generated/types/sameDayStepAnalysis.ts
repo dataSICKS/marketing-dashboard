@@ -7,9 +7,11 @@
  */
 import type { SameDayStepDistribution } from "./sameDayStepDistribution";
 import type { SameDayStepMetrics } from "./sameDayStepMetrics";
+import type { SameDayStepOutcomes } from "./sameDayStepOutcomes";
 import type { SameDayStepPeriod } from "./sameDayStepPeriod";
 
 export interface SameDayStepAnalysis {
+  outcomes: SameDayStepOutcomes;
   /** @nullable */
   from: string | null;
   /** @nullable */

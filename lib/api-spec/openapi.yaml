@@ -560,6 +560,7 @@ paths:
       tags: [ltv]
       summary: Completed step emails grouped by customer and JST delivery day, independently of opt-out cohorts
       parameters:
+        - { name: followupDays, in: query, schema: { type: integer, enum: [1, 3, 7, 14], default: 7 }, description: Fixed follow-up after each index delivery day; non-overlapping windows per customer }
         - { name: from, in: query, schema: { type: string }, description: Inclusive delivery date YYYY-MM-DD; omitted means earliest recorded step delivery }
         - { name: to, in: query, schema: { type: string }, description: Inclusive delivery date YYYY-MM-DD; omitted means latest recorded step delivery }
       responses:
@@ -1371,10 +1372,67 @@ components:
         sendCount: { type: integer, description: Exact emails per qualifying customer-day }
         customerDays: { type: integer }
         deliveries: { type: integer }
+    StepOutcomeMetrics:
+      type: object
+      required: [opportunities, customers, optouts, rate]
+      properties:
+        opportunities: { type: integer, description: Mature non-overlapping customer follow-up windows; person-opportunities not unique people }
+        customers: { type: integer, description: Unique customers in these opportunities; not additive across groups }
+        optouts: { type: integer, description: First opt-out strictly after the index day and within the fixed follow-up }
+        rate: { type: [number, "null"], description: optouts divided by opportunities; null for zero denominator }
+    StepOutcomeGroup:
+      type: object
+      required: [key, label, candidateOpportunities, excludedOpportunities, metrics]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        candidateOpportunities: { type: integer, description: All customer-day send opportunities in this group before follow-up eligibility exclusions }
+        excludedOpportunities: { type: integer, description: candidateOpportunities minus metrics.opportunities }
+        metrics:
+          $ref: "#/components/schemas/StepOutcomeMetrics"
+    StepOutcomePeriod:
+      type: object
+      required: [period, metrics]
+      properties:
+        period: { type: string }
+        metrics:
+          $ref: "#/components/schemas/StepOutcomeMetrics"
+    SameDayStepOutcomes:
+      type: object
+      required: [windowDays, observationFrom, observationTo, summary, bySendCount, daily, monthly, excluded]
+      properties:
+        windowDays: { type: integer }
+        observationFrom: { type: [string, "null"] }
+        observationTo: { type: [string, "null"] }
+        summary:
+          $ref: "#/components/schemas/StepOutcomeMetrics"
+        bySendCount:
+          type: array
+          items:
+            $ref: "#/components/schemas/StepOutcomeGroup"
+        daily:
+          type: array
+          items:
+            $ref: "#/components/schemas/StepOutcomePeriod"
+        monthly:
+          type: array
+          items:
+            $ref: "#/components/schemas/StepOutcomePeriod"
+        excluded:
+          type: object
+          required: [overlapping, alreadyOptedOut, sameDayUnknown, immature, beforeObservation]
+          properties:
+            overlapping: { type: integer }
+            alreadyOptedOut: { type: integer }
+            sameDayUnknown: { type: integer }
+            immature: { type: integer }
+            beforeObservation: { type: integer }
     SameDayStepAnalysis:
       type: object
-      required: [from, to, availableFrom, availableTo, fetchedAt, summary, monthly, daily, distribution]
+      required: [from, to, availableFrom, availableTo, fetchedAt, summary, monthly, daily, distribution, outcomes]
       properties:
+        outcomes:
+          $ref: "#/components/schemas/SameDayStepOutcomes"
         from: { type: [string, "null"] }
         to: { type: [string, "null"] }
         availableFrom: { type: [string, "null"] }
@@ -1715,10 +1773,36 @@ components:
           type: string
           enum: [history_incomplete, same_day_only, outside_period, no_matching_history, unavailable]
 
+    DeliveryFunnelBreakdown:
+      type: object
+      required: [key, label, count, share]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        count: { type: integer }
+        share: { type: number }
+    DeliveryFunnelCohort:
+      type: object
+      required: [month, recipients, optedOut, rate]
+      properties:
+        month: { type: string, description: ISO first purchase month, or unknown }
+        recipients: { type: integer }
+        optedOut: { type: integer }
+        rate: { type: [number, "null"] }
     LtvDeliveryFunnel:
       type: object
-      required: [available, from, to, recipients, optedOut, sameDayUnknown, rate]
+      required: [available, from, to, recipients, optedOut, sameDayUnknown, rate, purchaseAgeBreakdown, purchaseCohorts]
       properties:
+        purchaseAgeBreakdown:
+          type: array
+          description: Exact partition of optedOut, including unmatched purchase records, unknown month, and opt-outs before purchase
+          items:
+            $ref: "#/components/schemas/DeliveryFunnelBreakdown"
+        purchaseCohorts:
+          type: array
+          description: Same recipient cohort as the top KPI, grouped by earliest purchase month including unknown
+          items:
+            $ref: "#/components/schemas/DeliveryFunnelCohort"
         available: { type: boolean }
         from: { type: [string, "null"], description: Inclusive start for both delivery and opt-out events }
         to: { type: [string, "null"], description: Inclusive end for both delivery and opt-out events }

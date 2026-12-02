@@ -1,6 +1,6 @@
 - [Date format mismatch](date-format-mismatch.md) — Supabase returns ISO dates (YYYY-MM-DD), but chart X-axis labels use slash format (YYYY/MM/DD); always convert when comparing or passing to ReferenceLine.
 - [Supabase DDL](supabase-ddl.md) — PostgREST cannot run DDL; new tables must be created manually via Supabase Dashboard SQL Editor.
-- [Orval codegen safeguards](orval-codegen-manual.md) — keep generated files on failure and validate YAML syntax when Orval reports an input-resolution error.
+- [Orval safeguards](orval-codegen-manual.md) — retain outputs on failure; check YAML on resolution errors; normalize numeric query-enum URL strings before validation.
 - [Clarity CSV completeness](clarity-pv-denominator.md) — block unknown PV for visitor rows; disclose dates excluded for recognized empty CSVs; preserve device curves across display modes.
 - [Newsletter subject changes](newsletter-subject-changes.md) — use actual delivered subjects; split matrix subjects when selected, with a dedicated column; never relabel history with the latest subject.
 - [Recharts category labels](recharts-category-labels.md) — custom ticks need compact measurement labels for compound identities, or valid categories can disappear.
