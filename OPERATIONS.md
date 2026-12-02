@@ -146,10 +146,23 @@ update dashboard_users set totp_failed_count = 0, totp_locked_until = null
 
 ## 実行
 
+> [!note] Mac でフロントを動かすとき
+> **`PORT` と `BASE_PATH` が必須**（`vite.config.ts` が未設定なら起動時に落とす）。
+>
+> ネイティブバイナリは **`pnpm-workspace.yaml` の `overrides` で darwin-arm64 だけ除外を解いてある**
+> （2026-12-03）。元は「replit uses linux-x64 only」として全プラットフォームを除外しており、
+> mac で vite が `@rollup/rollup-darwin-arm64` を見つけられず起動できなかった。
+> **Replit 側への影響は無い** … pnpm はプラットフォームが一致しない optional 依存を元々入れない。
+> **この4行を戻すと mac のローカル開発が再び壊れる。**
+>
+> 画面を撮るときは API も要る。動かせないときはモックを立てて
+> `vite.config.ts` に一時的に `server.proxy` を足す（撮り終えたら戻す）。
+
+
 ```bash
 # API / フロント（開発）
 pnpm --filter @workspace/api-server run dev     # build → start
-pnpm --filter @workspace/dashboard run dev      # vite --host 0.0.0.0
+PORT=5173 BASE_PATH=/ pnpm --filter @workspace/dashboard run dev
 
 # Clarity ヒートマップ
 cd clarity-heatmap-export
