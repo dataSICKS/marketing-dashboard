@@ -161,9 +161,10 @@ interface Props {
   value: EfoDateRange | null;
   onChange: (r: EfoDateRange | null) => void;
   accentColor?: string;
+  ariaLabel?: string;
 }
 
-export default function EfoDateRangePicker({ value, onChange, accentColor = "#6366F1" }: Props) {
+export default function EfoDateRangePicker({ value, onChange, accentColor = "#6366F1", ariaLabel = "期間" }: Props) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -262,8 +263,12 @@ export default function EfoDateRangePicker({ value, onChange, accentColor = "#63
     <div className="relative w-full">
       {/* Trigger */}
       <button
+        type="button"
         ref={triggerRef}
         onClick={handleOpen}
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="dialog"
         className="flex items-center gap-2 text-xs px-3 py-2 rounded-lg w-full"
         style={{
           border: `1px solid ${open ? accentColor : "#E5E7EB"}`,
@@ -286,6 +291,8 @@ export default function EfoDateRangePicker({ value, onChange, accentColor = "#63
       {open && createPortal(
         <div
           ref={popoverRef}
+          role="dialog"
+          aria-label={`${ariaLabel}を選択`}
           className="bg-white rounded-2xl shadow-2xl"
           style={{ position: "fixed", top: popoverPos.top, ...(popoverPos.right != null ? { right: popoverPos.right } : { left: popoverPos.left }), zIndex: 9999, border: "1px solid #E5E7EB", minWidth: 580 }}
         >

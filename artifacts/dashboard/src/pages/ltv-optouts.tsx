@@ -14,6 +14,8 @@ import { MonthDistributionChart } from "@/components/LtvOptoutCharts";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
 import { formatNumber, formatDate } from "@/lib/format";
 import { recentDateRange } from "@/lib/default-date-range";
+import EfoDateRangePicker from "@/components/EfoDateRangePicker";
+import { toOptoutCalendarRange, fromOptoutCalendarRange } from "@/lib/ltv-optout-date-range";
 
 const YELLOW = "#FBBF24";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
@@ -127,14 +129,31 @@ export default function LtvOptoutsPage() {
           <form className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4 flex flex-wrap items-end gap-3" style={{ border: "1px solid #EBEBEB" }}
             onSubmit={(e) => { e.preventDefault(); apply(); }} data-testid="optout-filters">
             <Field label="初回購入月（観測上）">
-              <input type="month" value={draft.monthFrom} onChange={(e) => setDraft({ ...draft, monthFrom: e.target.value })} className={inputCls} data-testid="input-month-from" aria-label="初回購入月の開始" />
-              <span className="text-gray-400">〜</span>
-              <input type="month" value={draft.monthTo} onChange={(e) => setDraft({ ...draft, monthTo: e.target.value })} className={inputCls} data-testid="input-month-to" aria-label="初回購入月の終了" />
+              <div className="w-full sm:w-80" data-testid="picker-purchase-month">
+                <EfoDateRangePicker
+                  ariaLabel="初回購入月の期間"
+                  accentColor="#D97706"
+                  value={toOptoutCalendarRange(draft.monthFrom, draft.monthTo, true)}
+                  onChange={(range) => {
+                    const { from, to } = fromOptoutCalendarRange(range, true);
+                    setDraft((current) => ({ ...current, monthFrom: from, monthTo: to }));
+                  }}
+                />
+                <p className="mt-1 text-[10px] text-gray-400">選択した日付を含む月を、月単位で対象にします。</p>
+              </div>
             </Field>
             <Field label="解除推定日">
-              <input type="date" value={draft.optoutFrom} onChange={(e) => setDraft({ ...draft, optoutFrom: e.target.value })} className={inputCls} data-testid="input-optout-from" aria-label="解除推定日の開始" />
-              <span className="text-gray-400">〜</span>
-              <input type="date" value={draft.optoutTo} onChange={(e) => setDraft({ ...draft, optoutTo: e.target.value })} className={inputCls} data-testid="input-optout-to" aria-label="解除推定日の終了" />
+              <div className="w-full sm:w-80" data-testid="picker-optout-date">
+                <EfoDateRangePicker
+                  ariaLabel="解除推定日の期間"
+                  accentColor="#D97706"
+                  value={toOptoutCalendarRange(draft.optoutFrom, draft.optoutTo)}
+                  onChange={(range) => {
+                    const { from, to } = fromOptoutCalendarRange(range);
+                    setDraft((current) => ({ ...current, optoutFrom: from, optoutTo: to }));
+                  }}
+                />
+              </div>
             </Field>
             <Field label="顧客番号（部分一致）">
               <input type="text" value={draft.customerCode} onChange={(e) => setDraft({ ...draft, customerCode: e.target.value })}
