@@ -21,8 +21,8 @@ import { toOptoutCalendarRange, fromOptoutCalendarRange } from "@/lib/ltv-optout
 const YELLOW = "#FBBF24";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 
-interface Draft { monthFrom: string; monthTo: string; optoutFrom: string; optoutTo: string; customerCode: string }
-const EMPTY: Draft = { monthFrom: "", monthTo: "", optoutFrom: "", optoutTo: "", customerCode: "" };
+interface Draft { monthFrom: string; monthTo: string; optoutFrom: string; optoutTo: string }
+const EMPTY: Draft = { monthFrom: "", monthTo: "", optoutFrom: "", optoutTo: "" };
 function defaultFilters(): Draft {
   const { from, to } = recentDateRange(new Date(), "-");
   return { ...EMPTY, optoutFrom: from, optoutTo: to };
@@ -58,32 +58,21 @@ export default function LtvOptoutsPage() {
   }, []);
   const queryClient = useQueryClient();
   const [filters, setFilters] = useState<Draft>(defaultFilters);
-  const [customerInput, setCustomerInput] = useState("");
-  const [composing, setComposing] = useState(false);
 
   const changeFilters = (patch: Partial<Draft>) => setFilters((current) => ({ ...current, ...patch }));
-  useEffect(() => {
-    if (composing) return;
-    const timer = window.setTimeout(() => {
-      const customerCode = customerInput.trim();
-      setFilters((current) => current.customerCode === customerCode ? current : { ...current, customerCode });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [customerInput, composing]);
 
   const params: GetLtvOptoutAnalysisParams = {
     ...(filters.monthFrom && { monthFrom: filters.monthFrom }),
     ...(filters.monthTo && { monthTo: filters.monthTo }),
     ...(filters.optoutFrom && { optoutFrom: filters.optoutFrom }),
     ...(filters.optoutTo && { optoutTo: filters.optoutTo }),
-    ...(filters.customerCode && { customerCode: filters.customerCode }),
     // 明細は表示しないので顧客行は最小限にする。集計値はページングの影響を受けない。
     page: 1, pageSize: 1,
   };
   const query = useGetLtvOptoutAnalysis(params, {
     query: {
       queryKey: getGetLtvOptoutAnalysisQueryKey(params), staleTime: 300000, refetchOnWindowFocus: false,
-      refetchInterval: (q) => snapshotIsOld(q.state.data?.sources.fetchedAt) ? 15_000 : 300_000,
+      refetchInterval: (q) => snapshotIsOld(q.state.data?.sources?.fetchedAt) ? 15_000 : 300_000,
     },
   });
   // 配信×解除の分析は上の絞り込みの影響を受けない（全体の傾向を見るもの）ので、別の問い合わせにする。
@@ -96,7 +85,7 @@ export default function LtvOptoutsPage() {
   const mailQuery = useGetOptoutMailAnalysis(mailParams, {
     query: {
       queryKey: getGetOptoutMailAnalysisQueryKey(mailParams), staleTime: 300000, refetchOnWindowFocus: false,
-      refetchInterval: (q) => snapshotIsOld(q.state.data?.coverage.fetchedAt) ? 15_000 : 300_000,
+      refetchInterval: (q) => snapshotIsOld(q.state.data?.coverage?.fetchedAt) ? 15_000 : 300_000,
     },
   });
   const refresh = useRefreshLtvOptoutAnalysis({
@@ -108,7 +97,7 @@ export default function LtvOptoutsPage() {
     },
   });
 
-  const reset = () => { setCustomerInput(""); setFilters(EMPTY); };
+  const reset = () => setFilters(EMPTY);
   const data = query.data;
 
   return (
@@ -149,7 +138,7 @@ export default function LtvOptoutsPage() {
           {/* Filters */}
           <section className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4" style={{ border: "1px solid #EBEBEB" }}
             aria-label="分析の絞り込み条件" data-testid="optout-filters">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(140px,0.6fr)_auto] items-start gap-x-4 gap-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3">
             <Field label="初回購入月（観測上）">
               <div className="w-full min-w-0" data-testid="picker-purchase-month">
                 <EfoDateRangePicker
@@ -176,19 +165,13 @@ export default function LtvOptoutsPage() {
                 />
               </div>
             </Field>
-            <Field label="顧客番号（部分一致）">
-              <input type="text" value={customerInput} onChange={(e) => setCustomerInput(e.target.value)}
-                onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)}
-                aria-label="顧客番号（部分一致）"
-                placeholder="顧客番号を入力" className={`${inputCls} h-[34px] w-full min-w-0 font-mono`} data-testid="input-customer-code" />
-            </Field>
             <div className="md:pt-5">
               <button type="button" onClick={reset} className="h-[34px] whitespace-nowrap text-xs text-amber-700 underline" data-testid="button-reset-filters">条件をクリア</button>
             </div>
             </div>
           </section>
 
-          <SnapshotStatus customerStamp={data?.sources.fetchedAt} deliveryStamp={mailQuery.data?.coverage.fetchedAt} />
+          <SnapshotStatus customerStamp={data?.sources?.fetchedAt} deliveryStamp={mailQuery.data?.coverage?.fetchedAt} />
 
           {query.isLoading ? (
             <div className="flex flex-col gap-4" data-testid="optouts-loading">
@@ -214,8 +197,6 @@ export default function LtvOptoutsPage() {
     </div>
   );
 }
-
-const inputCls = "rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 focus-visible:outline-2 focus-visible:outline-amber-500";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
