@@ -112,21 +112,20 @@ export function CoverageNotice({ data }: { data: OptoutMailAnalysis }) {
 
 function NodeTable({ items, testId }: { items: OptoutMailNodeItem[]; testId: string }) {
   if (!items.length) return <Empty>表示できるテンプレートがありません（表示下限に届いていません）。</Empty>;
+  // 既定は「主に何通目」の昇順。配信順に並ぶので、前のメールほど上に来る。
+  const sorted = [...items].sort((left, right) =>
+    left.medianSequence - right.medianSequence || right.events - left.events);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-xs" data-testid={testId}>
+      <table className="w-full min-w-[640px] text-xs" data-testid={testId}>
         <thead className="bg-gray-50 text-gray-500">
-          <tr><Th>メール（テンプレート／ノード）</Th><Th right>配信</Th><Th right>直後に解除</Th><Th right>解除率</Th><Th right>主に何通目</Th></tr>
+          <tr><Th>シナリオ</Th><Th>テンプレート</Th><Th right>配信</Th><Th right>直後に解除</Th><Th right>解除率</Th><Th right>主に何通目</Th></tr>
         </thead>
         <tbody>
-          {items.map((item) => (
+          {sorted.map((item) => (
             <tr key={`${item.templateName}|${item.nodeId}`} className="border-t border-gray-100">
-              <Td>
-                <span className="break-words">{item.label}</span>
-                {item.scenarioName && item.label !== item.scenarioName && (
-                  <span className="ml-1 text-[10px] text-gray-400">{item.scenarioName}</span>
-                )}
-              </Td>
+              <Td dim>{item.scenarioName || "—"}</Td>
+              <Td><span className="break-words">{item.templateName || item.label}</span></Td>
               <Td right dim={item.events < THIN_EVIDENCE}>{formatNumber(item.events)}</Td>
               <Td right>{formatNumber(item.churned)}</Td>
               <Td right dim={item.events < THIN_EVIDENCE}>{pct(item.hazard)}</Td>
@@ -151,7 +150,7 @@ export function NodeHazard({ data }: { data: OptoutMailAnalysis }) {
   return (
     <Section testId="card-node-hazard"
       title="どのメールの直後に解除されたか"
-      lead="分母はそのメールの配信件数です。「直後」は、取得できている記録の中で解除前の最後の配信だったという意味です。">
+      lead="分母はそのメールの配信件数。「直後」は解除前の最後の配信という意味です。">
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="通目の絞り込み">
         {tabs.map((tab) => (
           <button key={tab.key} role="tab" aria-selected={tab.key === active} onClick={() => setActive(tab.key)}
@@ -161,9 +160,6 @@ export function NodeHazard({ data }: { data: OptoutMailAnalysis }) {
           </button>
         ))}
       </div>
-      <p className="mt-2 text-[11px] leading-5 text-gray-400">
-        通目を揃えると、中身の差を配信順の差から切り離せます。1通目同士で比べたときに差が残るなら、それは順番ではなく<strong>内容の差</strong>です。
-      </p>
       <div className="mt-3"><NodeTable items={current.items} testId={`table-nodes-${current.key}`} /></div>
       {data.lowVolumeNodes > 0 && (
         <p className="mt-2 text-[11px] text-gray-400">
@@ -209,8 +205,7 @@ export function FrequencyHazard({ data }: { data: OptoutMailAnalysis }) {
         </div>
       )}
       <p className="mt-3 text-[11px] leading-5 text-gray-400">
-        間隔はシナリオの設計で決まるため、間隔の差にはシナリオの中身の差も混ざっています。
-        この表だけで「何日おきが最適」とは決められません。間隔の違いが同じシナリオ内で起きている場合に限って、頻度の効果として読めます。
+        間隔の差にはシナリオの中身の差が混ざるため、この表だけで最適な間隔は決められません。
       </p>
     </Section>
   );
@@ -242,15 +237,12 @@ export function MatchNotice({ data }: { data: OptoutMailAnalysis }) {
         </div>
       </div>
       <p className="mt-2 text-[11px] leading-5 text-gray-500">
-        下の率は<strong>この{formatNumber(matchedOptoutCustomers)}人しか見ていません</strong>。
-        残りは配信履歴に記録が無い人で、どのメールが引き金かを決められません。
-        {scenarioKind === "step" && <>　いまは<strong>ステップ配信だけ</strong>を対象にしています。</>}
+        以降の率は<strong>この{formatNumber(matchedOptoutCustomers)}人だけ</strong>が対象です（残りは配信履歴に記録がありません）。
       </p>
       {excludedBulkOptouts > 0 && (
         <p className="mt-1.5 text-[11px] leading-5 text-amber-800" data-testid="text-bulk-excluded">
-          <strong>{bulkOptoutDates.map((date) => date.replaceAll("-", "/")).join("・")} のオプトアウト {formatNumber(excludedBulkOptouts)}件を除いています。</strong>
-          これらの日はその日の配信数の5〜8倍の解除が立っており、配信への反応では説明がつきません（名簿の一括処理とみています）。
-          残すと、たまたまその頃に送ったテンプレートが悪く見えます。
+          <strong>{bulkOptoutDates.map((date) => date.replaceAll("-", "/")).join("・")} のオプトアウト {formatNumber(excludedBulkOptouts)}件を除外。</strong>
+          その日の配信数の5〜8倍の解除で、配信への反応では説明がつかないためです（名簿の一括処理とみています）。
         </p>
       )}
     </section>
@@ -264,38 +256,47 @@ function BlastCard({ item }: { item: OptoutBlastResponse }) {
   return (
     <div className="min-w-0" data-testid={`blast-${item.scenarioName}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-xs font-bold text-gray-700 break-words">{item.scenarioName}</h3>
+        <h3 className="text-sm font-bold text-gray-800 break-words">{item.scenarioName}</h3>
         <span className="text-[11px] text-gray-400 tabular-nums">
           {item.sendFrom.replaceAll("-", "/")}〜{item.sendTo.replaceAll("-", "/")} ／ {formatNumber(item.deliveries)}通・{formatNumber(item.customers)}人
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-3 text-xs">
-        <div><div className="text-gray-400">配信4日間の解除</div><div className="mt-0.5 font-semibold tabular-nums">{formatNumber(item.windowOptouts)}件</div></div>
-        <div><div className="text-gray-400">平常なら</div><div className="mt-0.5 font-semibold tabular-nums text-gray-400">{formatNumber(item.expectedOptouts)}件</div></div>
-        <div><div className="text-gray-400">超過ぶん／配信数</div><div className="mt-0.5 font-semibold tabular-nums">{formatNumber(item.excessOptouts)}件・{pct(item.excessRate)}</div></div>
+      <div className="mt-2 grid grid-cols-3 gap-3 rounded-lg bg-gray-50 px-3 py-2 text-xs">
+        <div><div className="text-gray-400">配信4日間の解除</div><div className="mt-0.5 text-base font-bold tabular-nums text-gray-900">{formatNumber(item.windowOptouts)}</div></div>
+        <div><div className="text-gray-400">平常なら</div><div className="mt-0.5 text-base font-bold tabular-nums text-gray-400">{formatNumber(item.expectedOptouts)}</div></div>
+        <div><div className="text-gray-400">超過／配信数</div><div className="mt-0.5 text-base font-bold tabular-nums text-gray-900">{formatNumber(item.excessOptouts)}<span className="ml-1 text-xs font-normal text-gray-500">{pct(item.excessRate)}</span></div></div>
       </div>
-      <table className="mt-3 w-full text-[11px]">
+      <table className="mt-3 w-full text-xs">
+        <thead className="text-gray-400">
+          <tr>
+            <th className="py-1 pr-3 text-left font-medium whitespace-nowrap">日付</th>
+            <th className="py-1 text-left font-medium">解除件数（基準 {formatNumber(item.baselineDaily)}件/日）</th>
+            <th className="py-1 pl-3 text-right font-medium">件</th>
+          </tr>
+        </thead>
         <tbody>
           {item.daily.map((day) => (
-            <tr key={day.date} className={day.offset === 0 ? "font-semibold" : ""}>
-              <td className="py-0.5 pr-2 whitespace-nowrap tabular-nums text-gray-500">
+            <tr key={day.date} className={`border-t border-gray-100 ${day.offset === 0 ? "bg-amber-50/60 font-semibold" : ""}`}>
+              <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums text-gray-600">
                 {day.date.slice(5).replaceAll("-", "/")}
-                <span className="ml-1 text-gray-300">{day.offset === 0 ? "配信日" : day.offset > 0 ? `+${day.offset}` : day.offset}</span>
+                <span className="ml-1.5 text-gray-400">{day.offset === 0 ? "配信日" : day.offset > 0 ? `+${day.offset}` : day.offset}</span>
               </td>
-              <td className="w-full py-0.5">
-                <div className="h-2.5 rounded-sm" style={{
-                  width: `${Math.max(2, (day.optouts / max) * 100)}%`,
-                  background: day.offset === 0 ? BAR : BAR_THIN,
-                }} />
+              <td className="w-full py-1.5">
+                <div className="relative h-4">
+                  <div className="h-4 rounded-sm" style={{
+                    width: `${Math.max(2, (day.optouts / max) * 100)}%`,
+                    background: day.offset === 0 ? BAR : BAR_THIN,
+                  }} />
+                  {/* 平常日の水準。これを超えたぶんが配信の影響 */}
+                  <div className="absolute inset-y-0 w-px bg-gray-400"
+                    style={{ left: `${Math.min(100, (item.baselineDaily / max) * 100)}%` }} aria-hidden />
+                </div>
               </td>
-              <td className="py-0.5 pl-2 text-right tabular-nums">{formatNumber(day.optouts)}</td>
+              <td className="py-1.5 pl-3 text-right tabular-nums text-gray-700">{formatNumber(day.optouts)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-1.5 text-[11px] text-gray-400">
-        基準線は配信前28日の中央値 {formatNumber(item.baselineDaily)}件/日。
-      </p>
     </div>
   );
 }
@@ -305,10 +306,10 @@ export function BlastResponses({ data }: { data: OptoutMailAnalysis }) {
   return (
     <Section
       title="一斉配信への反応"
-      lead="一斉配信は全員に同じ日に届くので「何通目」がありません。配信日からの経過日数でしか効果が測れないため、ステップ配信とは別に出しています。"
+      lead="配信日を0日目にした前3日〜後7日の解除件数。縦線は配信前28日の中央値。"
       testId="card-optout-blasts"
     >
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-8 2xl:grid-cols-2">
         {data.blasts.map((item) => <BlastCard key={item.scenarioName} item={item} />)}
       </div>
     </Section>
@@ -335,7 +336,6 @@ export function ScenarioList({ data }: { data: OptoutMailAnalysis }) {
         <>
           <p className="mt-2 text-[11px] leading-5 text-gray-500">
             <strong>データに種別のフラグはありません。</strong>配信日の広がりで分けています（3日以内に収まれば一斉配信）。
-            1人あたりの通数やノード数では分けられません。ステップ配信にも「1ノード・1通/人」のものが多数あるためです。
           </p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] text-xs">

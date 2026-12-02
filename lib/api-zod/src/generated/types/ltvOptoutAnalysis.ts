@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { LtvOptoutAnalysisPurchaseMonthCohortsItem } from "./ltvOptoutAnalysisPurchaseMonthCohortsItem";
 import type { LtvOptoutCustomer } from "./ltvOptoutCustomer";
 import type { LtvOptoutMailBucket } from "./ltvOptoutMailBucket";
 import type { LtvOptoutMonthBucket } from "./ltvOptoutMonthBucket";
@@ -14,6 +15,8 @@ import type { LtvOptoutSummary } from "./ltvOptoutSummary";
 export interface LtvOptoutAnalysis {
   sources: LtvOptoutSources;
   summary: LtvOptoutSummary;
+  /** Cohort by first purchase month; denominator is every purchaser of that month */
+  purchaseMonthCohorts: LtvOptoutAnalysisPurchaseMonthCohortsItem[];
   monthDistribution: LtvOptoutMonthBucket[];
   mailDistribution: LtvOptoutMailBucket[];
   customers: LtvOptoutCustomer[];

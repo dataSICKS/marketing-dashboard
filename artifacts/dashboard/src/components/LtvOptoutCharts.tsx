@@ -1,4 +1,4 @@
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LabelList } from "recharts";
 import type { LtvOptoutMonthBucket } from "@workspace/api-client-react";
 import { formatNumber, formatPercent } from "@/lib/format";
 
@@ -22,7 +22,7 @@ function CountChart({ data, testId }: { data: Point[]; testId: string }) {
   return (
     <div style={{ height: 260 }} data-testid={testId}>
       <ResponsiveContainer width="100%" height="100%" debounce={0}>
-        <BarChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
+        <BarChart data={data} margin={{ top: 20, right: 8, left: 0, bottom: 8 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
           <XAxis dataKey="label" stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} interval="preserveStartEnd"
             tickFormatter={(v: string) => (v.length > 10 ? `${v.slice(0, 10)}…` : v)} />
@@ -33,7 +33,12 @@ function CountChart({ data, testId }: { data: Point[]; testId: string }) {
             shape={(props: unknown) => {
               const { x, y, width, height, payload } = props as { x: number; y: number; width: number; height: number; payload: Point };
               return <rect x={x} y={y} width={width} height={Math.max(0, height)} rx={3} fill={payload.unknown ? BAR_UNKNOWN : BAR} />;
-            }} />
+            }}>
+            {/* 値ラベルは系列色ではなく文字色で出す（棒の色は識別、数字は本文） */}
+            <LabelList dataKey="count" position="top" offset={4}
+              fill="#6B7280" fontSize={10} className="tabular-nums"
+              formatter={(value: number) => formatNumber(value)} />
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>

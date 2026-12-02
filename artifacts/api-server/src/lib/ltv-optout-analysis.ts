@@ -127,6 +127,48 @@ export function analyzeOptoutTiming(
     mailCounts.set(row.observedBeforeCount, (mailCounts.get(row.observedBeforeCount) ?? 0) + 1);
   }
   const share = (count: number) => total ? count / total : 0;
+
+  /**
+   * 初回購入月コホート。**分母はその月に初めて買った顧客の全員**で、解除した人だけではない。
+   * 下部の「初回配信月ごとのコホート」とは束ね方が違う（あちらはメルマガが初めて届いた月）。
+   *
+   * 分子は画面の絞り込みを通した解除顧客。分母は初回購入月の絞り込みだけを見る
+   * （解除日で分母まで削ると、率が「その期間に解除した人の割合」に変わって読めなくなる）。
+   */
+  const cohortDenominator = new Map<string, number>();
+  for (const [, purchase] of customers) {
+    const month = purchase.firstMonth;
+    if (!month) continue;
+    if (filters.monthFrom && month < filters.monthFrom) continue;
+    if (filters.monthTo && month > filters.monthTo) continue;
+    cohortDenominator.set(month, (cohortDenominator.get(month) ?? 0) + 1);
+  }
+  const cohortOptouts = new Map<string, number[]>();
+  for (const row of filtered) {
+    const held = cohortOptouts.get(row.firstPurchaseMonth) ?? [];
+    held.push(row.monthIndex);
+    cohortOptouts.set(row.firstPurchaseMonth, held);
+  }
+  const median = (values: number[]) => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((left, right) => left - right);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+  };
+  const purchaseMonthCohorts = [...cohortDenominator.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([month, purchasers]) => {
+      const indexes = cohortOptouts.get(month) ?? [];
+      return {
+        month,
+        purchasers,
+        optouts: indexes.length,
+        rate: purchasers ? indexes.length / purchasers : null,
+        medianMonthIndex: median(indexes),
+        // 解除データの開始より前の月は、実際より率が低く出る（それ以前の解除が記録に無い）
+        beforeOptoutData: !!optoutDates[0] && `${month}-31` < optoutDates[0],
+      };
+    });
   const pageSize = Math.min(100, Math.max(1, Math.trunc(filters.pageSize ?? 25)));
   const totalPages = Math.ceil(total / pageSize);
   const page = Math.min(Math.max(1, Math.trunc(filters.page ?? 1)), Math.max(1, totalPages));
@@ -144,6 +186,7 @@ export function analyzeOptoutTiming(
       analyzedCustomers: total, observedMailCustomers: filtered.filter((row) => row.observedBeforeCount !== null).length,
       cumulativeUnknownCustomers: total, sameDayMailCustomers: filtered.filter((row) => (row.sameDayCount ?? 0) > 0).length,
     },
+    purchaseMonthCohorts,
     monthDistribution: [...monthCounts].sort(([a], [b]) => a - b)
       .map(([monthIndex, count]) => ({ monthIndex, count, share: share(count) })),
     mailDistribution: [...mailCounts].sort(([a], [b]) => a === null ? 1 : b === null ? -1 : a - b)

@@ -6,12 +6,13 @@ import {
 } from "@workspace/api-client-react";
 import type {
   GetLtvOptoutAnalysisParams, GetOptoutMailAnalysisParams, GetOptoutMailAnalysisScenarioKind,
-  LtvOptoutCustomerMailStatus, LtvOptoutAnalysis, OptoutMailAnalysis,
+  LtvOptoutAnalysis, OptoutMailAnalysis,
 } from "@workspace/api-client-react";
-import { RefreshCw, AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
+import { RefreshCw, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MonthDistributionChart } from "@/components/LtvOptoutCharts";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
+import { LtvPurchaseCohorts } from "@/components/LtvPurchaseCohorts";
 import { formatNumber, formatDate } from "@/lib/format";
 import { recentDateRange } from "@/lib/default-date-range";
 import EfoDateRangePicker from "@/components/EfoDateRangePicker";
@@ -20,16 +21,6 @@ import { toOptoutCalendarRange, fromOptoutCalendarRange } from "@/lib/ltv-optout
 const YELLOW = "#FBBF24";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 
-const MAIL_STATUS: Record<LtvOptoutCustomerMailStatus, { label: string; desc: string }> = {
-  history_incomplete: { label: "履歴が不完全", desc: "解除前日までの配信記録はありますが、取得できている配信履歴は一部期間・一部シナリオのみのため、実際の配信数はこれより多い可能性があります。" },
-  same_day_only: { label: "同日の配信のみ", desc: "解除推定日と同じ日の配信記録のみです。同日内の前後関係が分からないため、解除前に届いたかは判定できません。" },
-  outside_period: { label: "配信履歴の期間外", desc: "解除推定日が配信履歴の取得期間外です。記録がある分の通数は表示しますが、解除前の配信全体を網羅するものではありません。" },
-  no_matching_history: { label: "該当する記録なし", desc: "取得期間内にこの顧客の配信完了記録が見つかりません。0通だったとは限りません（対象外シナリオや取得漏れの可能性）。" },
-  unavailable: { label: "配信履歴を取得不可", desc: "配信履歴データを取得できなかったため判定できません。" },
-};
-
-const PAGE_SIZES = [25, 50, 100];
-
 interface Draft { monthFrom: string; monthTo: string; optoutFrom: string; optoutTo: string; customerCode: string }
 const EMPTY: Draft = { monthFrom: "", monthTo: "", optoutFrom: "", optoutTo: "", customerCode: "" };
 function defaultFilters(): Draft {
@@ -37,8 +28,6 @@ function defaultFilters(): Draft {
   return { ...EMPTY, optoutFrom: from, optoutTo: to };
 }
 
-const nn = (v: number | null | undefined) => (v == null ? "判定不可" : formatNumber(v));
-const dateText = (v: string | null | undefined) => (v ? v.replace(/-/g, "/") : "不明");
 const snapshotIsOld = (stamp: string | undefined) => !!stamp && Date.now() - Date.parse(stamp) >= 600_000;
 
 function SnapshotStatus({ customerStamp, deliveryStamp }: { customerStamp?: string; deliveryStamp?: string }) {
@@ -71,19 +60,13 @@ export default function LtvOptoutsPage() {
   const [filters, setFilters] = useState<Draft>(defaultFilters);
   const [customerInput, setCustomerInput] = useState("");
   const [composing, setComposing] = useState(false);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
 
-  const changeFilters = (patch: Partial<Draft>) => {
-    setFilters((current) => ({ ...current, ...patch }));
-    setPage(1);
-  };
+  const changeFilters = (patch: Partial<Draft>) => setFilters((current) => ({ ...current, ...patch }));
   useEffect(() => {
     if (composing) return;
     const timer = window.setTimeout(() => {
       const customerCode = customerInput.trim();
       setFilters((current) => current.customerCode === customerCode ? current : { ...current, customerCode });
-      setPage(1);
     }, 350);
     return () => window.clearTimeout(timer);
   }, [customerInput, composing]);
@@ -94,7 +77,8 @@ export default function LtvOptoutsPage() {
     ...(filters.optoutFrom && { optoutFrom: filters.optoutFrom }),
     ...(filters.optoutTo && { optoutTo: filters.optoutTo }),
     ...(filters.customerCode && { customerCode: filters.customerCode }),
-    page, pageSize,
+    // 明細は表示しないので顧客行は最小限にする。集計値はページングの影響を受けない。
+    page: 1, pageSize: 1,
   };
   const query = useGetLtvOptoutAnalysis(params, {
     query: {
@@ -124,7 +108,7 @@ export default function LtvOptoutsPage() {
     },
   });
 
-  const reset = () => { setCustomerInput(""); setFilters(EMPTY); setPage(1); };
+  const reset = () => { setCustomerInput(""); setFilters(EMPTY); };
   const data = query.data;
 
   return (
@@ -202,10 +186,6 @@ export default function LtvOptoutsPage() {
               <button type="button" onClick={reset} className="h-[34px] whitespace-nowrap text-xs text-amber-700 underline" data-testid="button-reset-filters">条件をクリア</button>
             </div>
             </div>
-            <p className="mt-3 text-[11px] leading-5 text-gray-400">
-              条件は自動反映されます。初回購入月は選択した日付を含む月を対象にします。
-              この条件は顧客別分析に適用され、下部の配信別分析は全体集計です。
-            </p>
           </section>
 
           <SnapshotStatus customerStamp={data?.sources.fetchedAt} deliveryStamp={mailQuery.data?.coverage.fetchedAt} />
@@ -223,8 +203,8 @@ export default function LtvOptoutsPage() {
               <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={() => query.refetch()} data-testid="button-retry-query">再読み込み</button></div>
             </div>
           ) : (
-            <Results data={data} fetching={query.isFetching} pageSize={pageSize}
-              onPage={setPage} onPageSize={(s) => { setPageSize(s); setPage(1); }} onReset={reset} hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
+            <Results data={data} fetching={query.isFetching} onReset={reset}
+              hasFilters={JSON.stringify(filters) !== JSON.stringify(EMPTY)} />
           )}
           <MailResults mail={mailQuery.data} mailLoading={mailQuery.isLoading} mailError={mailQuery.isError}
             mailErrorText={mailQuery.error?.data?.error} onRetryMail={() => mailQuery.refetch()}
@@ -246,8 +226,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFilters }: {
-  data: LtvOptoutAnalysis; fetching: boolean; pageSize: number; onPage: (p: number) => void; onPageSize: (s: number) => void; onReset: () => void; hasFilters: boolean;
+function Results({ data, fetching, onReset, hasFilters }: {
+  data: LtvOptoutAnalysis; fetching: boolean; onReset: () => void; hasFilters: boolean;
 }) {
   const { sources: src, summary: s } = data;
   const empty = s.analyzedCustomers === 0;
@@ -276,13 +256,12 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
           <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">データ全体・絞り込み条件の影響なし</span>
         </div>
         <dl className="mt-3 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
-          <Stat label="購入顧客（全経路）" value={s.purchaseCustomers} testId="diag-purchase" />
+          <Stat label="購入顧客（全経路・人）" value={s.purchaseCustomers} testId="diag-purchase" />
           <Stat label="解除顧客" value={s.optoutCustomers} testId="diag-optout" />
           <Stat label="購入データと照合できない解除" value={s.unmatchedOptoutCustomers} testId="diag-unmatched" />
           <Stat label="初回購入月が不明" value={s.unknownPurchaseMonthCustomers} testId="diag-unknown-month" />
           <Stat label="初回購入前の解除のみ" value={s.beforePurchaseOnlyCustomers} testId="diag-before-purchase" />
         </dl>
-        <p className="mt-3 text-[11px] leading-5 text-gray-400">件数はすべて顧客単位（定期の件数ではありません）。1顧客1行で、初回購入以降の最初の解除を採用しています。</p>
       </section>
 
       {empty ? (
@@ -293,11 +272,13 @@ function Results({ data, fetching, pageSize, onPage, onPageSize, onReset, hasFil
       ) : (
         <>
           <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-month-distribution">
-            <h2 className="text-sm font-bold text-gray-900">初回購入から何ヶ月目に解除したか</h2>
-            <p className="mt-0.5 text-xs text-gray-400">解除顧客の人数（初回購入月＝1ヶ月目）。割合は分析対象 {formatNumber(s.analyzedCustomers)} 人に占める比率で、解除率ではありません。</p>
+            <h2 className="text-sm font-bold text-gray-900">
+              初回購入から何ヶ月目に解除したか
+              <span className="ml-2 text-xs font-normal text-gray-400">解除顧客 {formatNumber(s.analyzedCustomers)} 人の内訳／初回購入月＝1ヶ月目</span>
+            </h2>
             <div className="mt-3">{data.monthDistribution.length ? <MonthDistributionChart buckets={data.monthDistribution} /> : <NoChart />}</div>
           </section>
-          <CustomerTable data={data} pageSize={pageSize} onPage={onPage} onPageSize={onPageSize} />
+          <LtvPurchaseCohorts rows={data.purchaseMonthCohorts} />
         </>
       )}
 
@@ -354,63 +335,6 @@ function MailResults({ mail, mailLoading, mailError, mailErrorText, onRetryMail,
 }
 
 function NoChart() { return <div className="h-64 flex items-center justify-center text-sm text-gray-300">表示できる分布がありません</div>; }
-
-function CustomerTable({ data, pageSize, onPage, onPageSize }: { data: LtvOptoutAnalysis; pageSize: number; onPage: (p: number) => void; onPageSize: (s: number) => void }) {
-  const { page, totalPages } = data;
-  return (
-    <section className="bg-white rounded-xl overflow-hidden" style={CARD} data-testid="card-customers">
-      <div className="px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-2" style={{ borderBottom: "1px solid #F3F4F6" }}>
-        <h2 className="text-sm font-bold text-gray-900">顧客別の明細 <span className="ml-1 text-xs font-normal text-gray-400">{formatNumber(data.summary.analyzedCustomers)} 人</span></h2>
-        <label className="flex items-center gap-2 text-xs text-gray-500">表示件数
-          <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))} className={inputCls} data-testid="select-page-size">
-            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}件</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-xs">
-          <thead className="bg-gray-50 text-gray-500">
-            <tr className="text-left">
-              <th className="px-4 py-2 font-medium">顧客番号</th>
-              <th className="px-3 py-2 font-medium">初回購入月（観測上）</th>
-              <th className="px-3 py-2 font-medium">解除推定日</th>
-              <th className="px-3 py-2 font-medium text-right">何ヶ月目</th>
-              <th className="px-3 py-2 font-medium text-right">定期件数</th>
-              <th className="px-3 py-2 font-medium text-right">前日までの配信記録</th>
-              <th className="px-3 py-2 font-medium text-right">同日の配信</th>
-              <th className="px-3 py-2 font-medium text-right">累計何通目</th>
-              <th className="px-4 py-2 font-medium">配信履歴の状態</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.customers.map((c) => (
-              <tr key={c.customerCode} className="border-t border-gray-100" data-testid={`row-customer-${c.customerCode}`}>
-                <td className="px-4 py-2 font-mono text-gray-800 whitespace-nowrap">{c.customerCode}</td>
-                <td className="px-3 py-2 tabular-nums">{c.firstPurchaseMonth.replace("-", "/")}</td>
-                <td className="px-3 py-2 tabular-nums whitespace-nowrap">{dateText(c.optoutDate)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{c.monthIndex}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{formatNumber(c.subscriptionCount)}</td>
-                <td className={`px-3 py-2 text-right tabular-nums ${c.observedBeforeCount == null ? "text-gray-400" : ""}`}>{nn(c.observedBeforeCount)}</td>
-                <td className={`px-3 py-2 text-right tabular-nums ${c.sameDayCount == null ? "text-gray-400" : ""}`}>{nn(c.sameDayCount)}</td>
-                <td className={`px-3 py-2 text-right tabular-nums ${c.cumulativeCount == null ? "text-gray-400" : ""}`}>{nn(c.cumulativeCount)}</td>
-                <td className="px-4 py-2" title={MAIL_STATUS[c.mailStatus]?.desc}>
-                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-800 whitespace-nowrap">{MAIL_STATUS[c.mailStatus]?.label ?? c.mailStatus}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex items-center justify-between gap-2 px-4 md:px-6 py-3 text-xs text-gray-500" style={{ borderTop: "1px solid #F3F4F6" }}>
-        <span data-testid="text-page">{formatNumber(page)} / {formatNumber(Math.max(totalPages, 1))} ページ</span>
-        <div className="flex gap-1">
-          <button disabled={page <= 1} onClick={() => onPage(page - 1)} className="flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 disabled:opacity-40" data-testid="button-prev-page"><ChevronLeft size={12} />前へ</button>
-          <button disabled={page >= totalPages} onClick={() => onPage(page + 1)} className="flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 disabled:opacity-40" data-testid="button-next-page">次へ<ChevronRight size={12} /></button>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 function Stat({ label, value, testId }: { label: string; value: number; testId: string }) {
   return <div className="rounded-lg bg-gray-50 px-3 py-2" data-testid={testId}><dt className="text-gray-500">{label}</dt><dd className="mt-0.5 text-base font-bold tabular-nums text-gray-900">{formatNumber(value)}<span className="ml-0.5 text-[11px] font-normal text-gray-400">人</span></dd></div>;

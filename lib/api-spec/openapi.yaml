@@ -1638,12 +1638,25 @@ components:
 
     LtvOptoutAnalysis:
       type: object
-      required: [sources, summary, monthDistribution, mailDistribution, customers, page, pageSize, totalPages, notes]
+      required: [sources, summary, purchaseMonthCohorts, monthDistribution, mailDistribution, customers, page, pageSize, totalPages, notes]
       properties:
         sources:
           $ref: "#/components/schemas/LtvOptoutSources"
         summary:
           $ref: "#/components/schemas/LtvOptoutSummary"
+        purchaseMonthCohorts:
+          type: array
+          description: Cohort by first purchase month; denominator is every purchaser of that month
+          items:
+            type: object
+            required: [month, purchasers, optouts, beforeOptoutData]
+            properties:
+              month: { type: string }
+              purchasers: { type: integer }
+              optouts: { type: integer }
+              rate: { type: number, nullable: true }
+              medianMonthIndex: { type: number, nullable: true }
+              beforeOptoutData: { type: boolean, description: Month ends before opt-out data starts, so the rate is understated }
         monthDistribution:
           type: array
           items:

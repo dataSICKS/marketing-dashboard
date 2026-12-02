@@ -107,6 +107,7 @@ export * from "./ltvFiltersResponse";
 export * from "./ltvFiltersResponseDataset";
 export * from "./ltvMetrics";
 export * from "./ltvOptoutAnalysis";
+export * from "./ltvOptoutAnalysisPurchaseMonthCohortsItem";
 export * from "./ltvOptoutCustomer";
 export * from "./ltvOptoutCustomerMailStatus";
 export * from "./ltvOptoutMailBucket";

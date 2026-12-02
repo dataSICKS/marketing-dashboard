@@ -882,6 +882,22 @@ export const GetLtvOptoutAnalysisResponse = zod.object({
     cumulativeUnknownCustomers: zod.number(),
     sameDayMailCustomers: zod.number(),
   }),
+  purchaseMonthCohorts: zod
+    .array(
+      zod.object({
+        month: zod.string(),
+        purchasers: zod.number(),
+        optouts: zod.number(),
+        rate: zod.number().nullish(),
+        medianMonthIndex: zod.number().nullish(),
+        beforeOptoutData: zod
+          .boolean()
+          .describe("Month ends before opt-out data starts"),
+      }),
+    )
+    .describe(
+      "Cohort by first purchase month; denominator is every purchaser of that month",
+    ),
   monthDistribution: zod.array(
     zod.object({
       monthIndex: zod
