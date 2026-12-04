@@ -4,7 +4,8 @@ import { formatNumber } from "@/lib/format";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 
-const share = (value: number, total: number) => (total > 0 ? `${((value / total) * 100).toFixed(1)}%` : "—");
+/** 率は小数2桁。この画面の他の率（CVR(LP)・ブロック率など）と桁を揃える。 */
+const share = (value: number, total: number) => (total > 0 ? `${((value / total) * 100).toFixed(2)}%` : "—");
 
 function SplitTable({ title, items, total, testId }: {
   title: string; items: LineDeliverySplit[]; total: number; testId: string;
@@ -61,7 +62,7 @@ export default function LineDeliveryBlocks({ data }: { data: LineDeliveriesRespo
 
       <section className="bg-white rounded-xl p-4 md:p-6 min-w-0" style={CARD} data-testid="card-line-deliveries">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-bold text-gray-900">配信（メッセージパック）別のCV</h2>
+          <h2 className="text-sm font-bold text-gray-900">メッセージパック別のCV</h2>
           <span className="text-xs text-gray-400">
             紐づけ済み {formatNumber(data.matchedCv)} 件 ／ 識別子 {formatNumber(data.identifierCount)} 本
           </span>
@@ -94,7 +95,7 @@ export default function LineDeliveryBlocks({ data }: { data: LineDeliveriesRespo
                     <td className="px-3 py-2 break-words">{item.messagePack || "（名称なし）"}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{item.route || "—"}</td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      {item.hasCoupon === null ? <span className="text-gray-400">不明</span> : item.hasCoupon ? "あり" : "無"}
+                      {item.hasCoupon === null ? <span className="text-gray-400">不明</span> : item.hasCoupon ? "あり" : "なし"}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums font-semibold">{formatNumber(item.cv)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-gray-400">{share(item.cv, data.matchedCv)}</td>

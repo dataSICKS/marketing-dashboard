@@ -14,6 +14,7 @@ import { MonthDistributionChart } from "@/components/LtvOptoutCharts";
 import { DeliveryFunnelBreakdown } from "@/components/DeliveryFunnelBreakdown";
 import { OptoutMailBlocks } from "@/components/OptoutMailBlocks";
 import { LtvPurchaseCohorts } from "@/components/LtvPurchaseCohorts";
+import { ScopeBadge } from "@/components/ScopeBadge";
 import { formatNumber, formatDate } from "@/lib/format";
 import { recentDateRange } from "@/lib/default-date-range";
 import EfoDateRangePicker from "@/components/EfoDateRangePicker";
@@ -261,16 +262,6 @@ export default function LtvOptoutsPage() {
         </div>
       </main>
     </div>
-  );
-}
-
-function ScopeBadge({ filtered = false }: { filtered?: boolean }) {
-  return (
-    <span className={`inline-flex shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-      filtered ? "border-amber-200 bg-amber-50 text-amber-800" : "border-gray-200 bg-gray-100 text-gray-600"
-    }`}>
-      {filtered ? "このタブの条件を反映" : "上部の条件は対象外"}
-    </span>
   );
 }
 
