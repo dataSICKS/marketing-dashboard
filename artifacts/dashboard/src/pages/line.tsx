@@ -13,6 +13,7 @@ import {
 import { RefreshCw, Info, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LineDeliveryBlocks from "@/components/LineDeliveryBlocks";
+import { ScopeBadge } from "@/components/ScopeBadge";
 import { formatNumber, formatDate } from "@/lib/format";
 
 const YELLOW = "#FBBF24";
@@ -31,6 +32,17 @@ const GRAINS: { value: GetLineDataGrain; label: string }[] = [
   { value: "week", label: "週別" },
   { value: "month", label: "月別" },
 ];
+
+/**
+ * 棒を白に混ぜて薄くする。`fillOpacity` だと**凡例の四角だけ不透明のまま**になり、
+ * 凡例の色と実際の棒の色が食い違う。描画結果は白背景上の 35% と同じ。
+ */
+function lighten(hex: string, ratio = 0.35): string {
+  const value = hex.replace("#", "");
+  const mix = (start: number) => Math.round(255 - (255 - start) * ratio);
+  const channel = (at: number) => mix(parseInt(value.slice(at, at + 2), 16));
+  return `#${[0, 2, 4].map((at) => channel(at).toString(16).padStart(2, "0")).join("")}`;
+}
 
 const pct = (value: number | null | undefined, digits = 2) =>
   value === null || value === undefined ? "—" : `${(value * 100).toFixed(digits)}%`;
@@ -120,6 +132,10 @@ export default function LinePage() {
 
           {/* 絞り込み */}
           <div className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4 flex flex-col gap-3" style={{ border: "1px solid #EBEBEB" }} data-testid="line-filters">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-gray-900">経路別トレンド</h2>
+              <ScopeBadge filtered />
+            </div>
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-xs text-gray-500">表示単位
                 <select value={grain} onChange={(event) => setGrain(event.target.value as GetLineDataGrain)} className={inputCls} data-testid="select-line-grain">
@@ -181,7 +197,17 @@ export default function LinePage() {
             <Results data={data} grain={grain} zones={zones} fetching={query.isFetching} />
           )}
 
-          {/* 配信別（経路の絞り込みは関係ない。期間だけ効く） */}
+          {/* 配信別。**期間だけが効き、経路トグルは効かない**ので、見出しとバッジで切り分ける */}
+          <div className="mt-2 flex flex-col gap-4 border-t-2 border-gray-200 pt-5 md:gap-5" data-testid="line-delivery-section">
+            <div className="border-l-4 border-gray-400 pl-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-gray-900">配信（メッセージパック）別</h2>
+                <ScopeBadge />
+              </div>
+              <p className="mt-1 text-xs leading-5 text-gray-600">
+                ここから下は<strong>期間だけ</strong>が効きます。上部の経路トグルでは絞り込まれません。
+              </p>
+            </div>
           {deliveries.isLoading ? (
             <Skeleton className="h-64 w-full" />
           ) : deliveries.isError || !deliveries.data ? (
@@ -193,6 +219,7 @@ export default function LinePage() {
           ) : (
             <LineDeliveryBlocks data={deliveries.data} />
           )}
+          </div>
         </div>
       </main>
     </div>
@@ -261,7 +288,7 @@ function Results({ data, grain, zones, fetching }: {
               <ComposedChart data={chart} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
                 <XAxis dataKey="period" stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={52} tickFormatter={(value) => formatNumber(value as number)} />
+                <YAxis allowDecimals={false} stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={52} tickFormatter={(value) => formatNumber(value as number)} />
                 <Tooltip formatter={(value) => formatNumber(value as number)} isAnimationActive={false}
                   contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid #E5E7EB" }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
@@ -284,14 +311,14 @@ function Results({ data, grain, zones, fetching }: {
               <ComposedChart data={chart} margin={{ top: 12, right: 8, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" vertical={false} />
                 <XAxis dataKey="period" stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} interval="preserveStartEnd" />
-                <YAxis yAxisId="left" stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={48} tickFormatter={(value) => formatNumber(value as number)} />
-                <YAxis yAxisId="right" orientation="right" stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={40} tickFormatter={(value) => formatNumber(value as number)} />
+                <YAxis yAxisId="left" allowDecimals={false} stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={48} tickFormatter={(value) => formatNumber(value as number)} />
+                <YAxis yAxisId="right" orientation="right" allowDecimals={false} stroke="#D1D5DB" fontSize={10} tickLine={false} axisLine={false} width={40} tickFormatter={(value) => formatNumber(value as number)} />
                 <Tooltip formatter={(value) => formatNumber(value as number)} isAnimationActive={false}
                   contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid #E5E7EB" }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 {cvZones.map((key) => (
                   <Bar key={`lp-${key}`} yAxisId="left" dataKey={`lp_${key}`} name={`${labelOf(key)} LPアクセス`}
-                    fill={ZONE_COLORS[key] ?? YELLOW} fillOpacity={0.35} maxBarSize={28} isAnimationActive={false} />
+                    fill={lighten(ZONE_COLORS[key] ?? YELLOW)} maxBarSize={28} isAnimationActive={false} />
                 ))}
                 {cvZones.map((key) => (
                   <Line key={`cv-${key}`} yAxisId="right" type="monotone" dataKey={`cv_${key}`} name={`${labelOf(key)} CV`}
