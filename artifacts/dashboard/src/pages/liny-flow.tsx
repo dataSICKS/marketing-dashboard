@@ -3,6 +3,7 @@ import { AlertTriangle, Info } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import LinyBlockCohorts from "@/components/LinyBlockCohorts";
+import LinyStepPerformance from "@/components/LinyStepPerformance";
 import { formatNumber } from "@/lib/format";
 import { useState } from "react";
 
@@ -99,6 +100,10 @@ export default function LinyFlowPage() {
         </div>
         <span className="text-xs text-gray-500">工程を選択すると詳しい実績を表示します</span>
       </div>
+      <LinyStepPerformance
+        nodes={route === "normal" ? normal : amagift}
+        sharedIdentifiers={sharedIdentifiers}
+      />
       <div>
         <LinyFlowDiagram
           key={route}
