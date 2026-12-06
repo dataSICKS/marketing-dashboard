@@ -58,6 +58,7 @@ import type {
   LineDataResponse,
   LineDeliveriesResponse,
   LineSyncResult,
+  LinyDiagnosisSummary,
   LinyScenarioFlowResponse,
   LogoutInput,
   LogoutResult,
@@ -1552,6 +1553,82 @@ export function useGetLineDeliveries<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetLineDeliveriesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetLinyDiagnosisSummaryUrl = () => {
+  return `/api/liny/diagnosis-summary`;
+};
+
+/**
+ * @summary Current friend snapshot grouped by Q1 tag presence; subscription outcomes are not linked
+ */
+export const getLinyDiagnosisSummary = async (
+  options?: RequestInit,
+): Promise<LinyDiagnosisSummary> => {
+  return customFetch<LinyDiagnosisSummary>(getGetLinyDiagnosisSummaryUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLinyDiagnosisSummaryQueryKey = () => {
+  return [`/api/liny/diagnosis-summary`] as const;
+};
+
+export const getGetLinyDiagnosisSummaryQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLinyDiagnosisSummary>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getLinyDiagnosisSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLinyDiagnosisSummaryQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLinyDiagnosisSummary>>
+  > = ({ signal }) => getLinyDiagnosisSummary({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLinyDiagnosisSummary>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLinyDiagnosisSummaryQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLinyDiagnosisSummary>>
+>;
+export type GetLinyDiagnosisSummaryQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Current friend snapshot grouped by Q1 tag presence; subscription outcomes are not linked
+ */
+
+export function useGetLinyDiagnosisSummary<
+  TData = Awaited<ReturnType<typeof getLinyDiagnosisSummary>>,
+  TError = ErrorType<ErrorResponse>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getLinyDiagnosisSummary>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLinyDiagnosisSummaryQueryOptions(options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

@@ -13,6 +13,7 @@ import {
 import { RefreshCw, Info, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LineDeliveryBlocks from "@/components/LineDeliveryBlocks";
+import LineDiagnosisSummary from "@/components/LineDiagnosisSummary";
 import { ScopeBadge } from "@/components/ScopeBadge";
 import { formatNumber, formatDate } from "@/lib/format";
 
@@ -53,6 +54,7 @@ const periodLabel = (period: string, grain: GetLineDataGrain) =>
 
 export default function LinePage() {
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<"diagnosis" | "acquisition" | "deliveries">("diagnosis");
   const [grain, setGrain] = useState<GetLineDataGrain>("day");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -70,10 +72,10 @@ export default function LinePage() {
   }), [dateFrom, dateTo]);
 
   const query = useGetLineData(params, {
-    query: { queryKey: getGetLineDataQueryKey(params), staleTime: 300000, refetchOnWindowFocus: false },
+    query: { queryKey: getGetLineDataQueryKey(params), staleTime: 300000, refetchOnWindowFocus: false, enabled: activeTab === "acquisition" },
   });
   const deliveries = useGetLineDeliveries(deliveryParams, {
-    query: { queryKey: getGetLineDeliveriesQueryKey(deliveryParams), staleTime: 300000, refetchOnWindowFocus: false },
+    query: { queryKey: getGetLineDeliveriesQueryKey(deliveryParams), staleTime: 300000, refetchOnWindowFocus: false, enabled: activeTab === "deliveries" },
   });
   const sync = useSyncLine({
     mutation: {
@@ -96,17 +98,41 @@ export default function LinePage() {
           <div className="hidden sm:block text-xs" style={{ color: "#9CA3AF" }}>O2O×SICKS／LINE実績レポート</div>
           <div className="text-sm md:text-base font-bold leading-tight truncate" style={{ color: "#1A1A1A" }} data-testid="heading-title">LINE分析</div>
         </div>
-        <button onClick={() => sync.mutate(undefined)} disabled={sync.isPending}
+        {activeTab !== "diagnosis" && <button onClick={() => sync.mutate(undefined)} disabled={sync.isPending}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-60 whitespace-nowrap"
           style={{ background: YELLOW, color: "#fff", boxShadow: `0 1px 4px ${YELLOW}66` }} data-testid="button-sync-line"
           title="LINE実績レポートのスプレッドシートを読み直してDBへ入れ直します。">
           <RefreshCw size={12} className={sync.isPending ? "animate-spin" : ""} />
           <span className="hidden sm:inline">スプレッドシートから更新</span><span className="sm:hidden">更新</span>
-        </button>
+        </button>}
       </div>
 
+      <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-gray-200 bg-white px-4 md:px-8" aria-label="LINEレポート">
+        {([
+          ["diagnosis", "診断回答 × 定期購入"],
+          ["acquisition", "友だち・流入"],
+          ["deliveries", "配信・メッセージパック"],
+        ] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setActiveTab(tab)}
+            aria-current={activeTab === tab ? "page" : undefined}
+            className={`relative shrink-0 px-3 py-3 text-xs font-semibold transition-colors duration-150 ${activeTab === tab ? "text-amber-800" : "text-gray-500 hover:text-gray-800"}`}
+            data-testid={`tab-line-${tab}`}
+          >
+            {label}
+            <span className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full transition-opacity duration-150 ${activeTab === tab ? "bg-amber-400 opacity-100" : "opacity-0"}`} />
+          </button>
+        ))}
+      </nav>
+
       <main className="flex-1 overflow-auto p-4 md:p-8" style={{ background: "#F8F8F8" }}>
-        <div className="flex flex-col gap-4 md:gap-5">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 md:gap-5">
+          {activeTab === "diagnosis" ? (
+            <LineDiagnosisSummary />
+          ) : (
+            <>
           {sync.isError && (
             <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs leading-5 text-red-700" style={{ border: "1px solid #FECACA" }} data-testid="alert-line-sync-error">
               <AlertTriangle size={14} className="inline mr-1" />
@@ -130,6 +156,8 @@ export default function LinePage() {
             </div>
           )}
 
+          {activeTab === "acquisition" && (
+          <>
           {/* 絞り込み */}
           <div className="bg-white rounded-xl px-4 md:px-5 py-3 md:py-4 flex flex-col gap-3" style={{ border: "1px solid #EBEBEB" }} data-testid="line-filters">
             <div className="flex flex-wrap items-center gap-2">
@@ -196,23 +224,35 @@ export default function LinePage() {
           ) : (
             <Results data={data} grain={grain} zones={zones} fetching={query.isFetching} />
           )}
+          </>
+          )}
 
           {/* 配信別。**期間だけが効き、経路トグルは効かない**ので、見出しとバッジで切り分ける */}
-          <div className="mt-2 flex flex-col gap-4 border-t-2 border-gray-200 pt-5 md:gap-5" data-testid="line-delivery-section">
+          {activeTab === "deliveries" && <div className="flex flex-col gap-4 md:gap-5" data-testid="line-delivery-section">
             <div className="border-l-4 border-gray-400 pl-3">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-gray-900">配信（メッセージパック）別</h2>
-                <ScopeBadge />
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-semibold text-gray-600">下の期間のみ反映</span>
               </div>
               <p className="mt-1 text-xs leading-5 text-gray-600">
-                ここから下は<strong>期間だけ</strong>が効きます。上部の経路トグルでは絞り込まれません。
+                配信実績は<strong>期間だけ</strong>で絞り込みます。「友だち・流入」タブと期間を共有し、経路の選択は反映しません。診断回答の比較とは対象が異なります。
               </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-3 rounded-xl bg-white p-4" style={CARD}>
+              <label className="flex flex-col gap-1 text-xs text-gray-500">期間の開始
+                <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={inputCls} data-testid="input-line-delivery-date-from" />
+              </label>
+              <label className="flex flex-col gap-1 text-xs text-gray-500">期間の終了
+                <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={inputCls} data-testid="input-line-delivery-date-to" />
+              </label>
+              {(dateFrom || dateTo) && <button type="button" className="py-2 text-xs text-amber-700 underline" onClick={() => { setDateFrom(""); setDateTo(""); }}>期間をクリア</button>}
+              {rangeError && <p className="w-full text-xs text-red-600" role="alert">{rangeError}</p>}
             </div>
           {deliveries.isLoading ? (
             <Skeleton className="h-64 w-full" />
           ) : deliveries.isError || !deliveries.data ? (
             <div className="bg-white rounded-xl p-8 text-center text-sm text-red-500" role="alert" style={CARD} data-testid="line-deliveries-error">
-              配信別のデータを取得できませんでした。上の経路別は表示できています。
+              配信別のデータを取得できませんでした。
               {deliveries.error?.data?.error && <div className="mt-1 text-xs break-all">{deliveries.error.data.error}</div>}
               <div className="mt-3"><button className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs text-gray-700" onClick={() => deliveries.refetch()} data-testid="button-line-deliveries-retry">再読み込み</button></div>
             </div>
@@ -220,6 +260,9 @@ export default function LinePage() {
             <LineDeliveryBlocks data={deliveries.data} />
           )}
           </div>
+          }
+          </>
+          )}
         </div>
       </main>
     </div>

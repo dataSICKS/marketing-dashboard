@@ -1,11 +1,20 @@
 import { Router, type IRouter } from "express";
-import { GetLinyScenarioFlowResponse } from "@workspace/api-zod";
-import { loadLinyFlowSources } from "../lib/liny-supabase.js";
+import { GetLinyScenarioFlowResponse, GetLinyDiagnosisSummaryResponse } from "@workspace/api-zod";
+import { loadLinyFlowSources, loadLinyDiagnosisSummary } from "../lib/liny-supabase.js";
 import { flowMetrics, routeDays, routeSummaries, deriveIdentifiers } from "../lib/liny-scenario-flow.js";
 import { blockCohorts } from "../lib/liny-tag-cv.js";
 import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
+
+router.get("/liny/diagnosis-summary", async (req, res): Promise<void> => {
+  try {
+    res.json(GetLinyDiagnosisSummaryResponse.parse(await loadLinyDiagnosisSummary()));
+  } catch (error) {
+    req.log.error({ error }, "liny diagnosis summary failed");
+    res.status(503).json({ error: "診断回答の集計を取得できませんでした" });
+  }
+});
 
 /**
  * 工程 → ECforceの識別子は `line_url_master`（配信URLのマスタ）から自動で引く。

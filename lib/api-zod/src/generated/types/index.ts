@@ -90,6 +90,8 @@ export * from "./lineSummary";
 export * from "./lineSyncResult";
 export * from "./lineZoneOption";
 export * from "./lineZonePeriod";
+export * from "./linyDiagnosisSummary";
+export * from "./linyDiagnosisSummarySubscriptionStatus";
 export * from "./linyScenarioCount";
 export * from "./linyScenarioFlowNode";
 export * from "./linyScenarioFlowNodeBranch";

@@ -473,6 +473,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /liny/diagnosis-summary:
+    get:
+      operationId: getLinyDiagnosisSummary
+      tags: [line]
+      summary: Current friend snapshot grouped by Q1 tag presence; subscription outcomes are not linked
+      responses:
+        "200":
+          description: Unique friends in the current imported snapshot, not a time-based purchase cohort
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinyDiagnosisSummary"
+        "503":
+          description: Data unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /liny/scenario-flow:
     get:
       operationId: getLinyScenarioFlow
@@ -1459,6 +1478,17 @@ components:
           type: string
       required:
         - status
+
+    LinyDiagnosisSummary:
+      type: object
+      required: [totalFriends, answeredFriends, unansweredFriends, unmatchedAnswerFriends, subscriptionStatus, asOf]
+      properties:
+        totalFriends: { type: integer, minimum: 0 }
+        answeredFriends: { type: integer, minimum: 0 }
+        unansweredFriends: { type: integer, minimum: 0 }
+        unmatchedAnswerFriends: { type: integer, minimum: 0 }
+        subscriptionStatus: { type: string, enum: [not_connected] }
+        asOf: { type: string }
 
     LinyScenarioFlowNode:
       type: object

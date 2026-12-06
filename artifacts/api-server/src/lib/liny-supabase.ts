@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent } from "./liny-scenario-flow.js";
 import type { FriendRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
+import { summarizeDiagnosis } from "./liny-diagnosis-summary.js";
 
 /**
  * LINY由来のテーブルを読む。書き込みは `liny-api/sync.py`（ローカルcron）が担当で、
@@ -68,6 +69,28 @@ export interface LinyFlowSources {
 
 /** `診断Q1：磨き残し対策` → `{ question: "q1", choice: "磨き残し対策" }` */
 const SURVEY_TAG = /^診断Q([1-3])[：:](.+)$/;
+
+/** Read only the three small inputs needed by the diagnosis comparison. */
+export async function loadLinyDiagnosisSummary() {
+  const [tags, friends] = await Promise.all([
+    pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name",
+      (q) => q.order("tag_id")),
+    pageAll<{ friend_id: number }>("liny_friend", "friend_id",
+      (q) => q.order("friend_id")),
+  ]);
+  const q1Ids = tags.filter((tag) => /^診断Q1[：:](.+)$/.test(tag.name.trim()))
+    .map((tag) => tag.tag_id);
+  // Missing tag definitions must not turn the entire population into "unanswered".
+  if (!q1Ids.length) throw new Error("診断Q1のタグ定義が取得できませんでした");
+  const answers = await pageAll<{ friend_id: number; tag_id: number }>(
+    "liny_friend_tag", "friend_id,tag_id",
+    (q) => q.in("tag_id", q1Ids).order("friend_id").order("tag_id"),
+  );
+  return {
+    ...summarizeDiagnosis(friends.map((f) => f.friend_id), answers.map((a) => a.friend_id)),
+    asOf: new Date().toISOString(),
+  };
+}
 
 export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
   const [events, accessRows, tags] = await Promise.all([

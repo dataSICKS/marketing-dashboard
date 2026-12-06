@@ -721,6 +721,34 @@ export const GetLineDeliveriesResponse = zod.object({
 });
 
 /**
+ * @summary Current friend snapshot grouped by Q1 tag presence; subscription outcomes are not linked
+ */
+export const getLinyDiagnosisSummaryResponseTotalFriendsMin = 0;
+
+export const getLinyDiagnosisSummaryResponseAnsweredFriendsMin = 0;
+
+export const getLinyDiagnosisSummaryResponseUnansweredFriendsMin = 0;
+
+export const getLinyDiagnosisSummaryResponseUnmatchedAnswerFriendsMin = 0;
+
+export const GetLinyDiagnosisSummaryResponse = zod.object({
+  totalFriends: zod
+    .number()
+    .min(getLinyDiagnosisSummaryResponseTotalFriendsMin),
+  answeredFriends: zod
+    .number()
+    .min(getLinyDiagnosisSummaryResponseAnsweredFriendsMin),
+  unansweredFriends: zod
+    .number()
+    .min(getLinyDiagnosisSummaryResponseUnansweredFriendsMin),
+  unmatchedAnswerFriends: zod
+    .number()
+    .min(getLinyDiagnosisSummaryResponseUnmatchedAnswerFriendsMin),
+  subscriptionStatus: zod.enum(["not_connected"]),
+  asOf: zod.string(),
+});
+
+/**
  * @summary Diagnostic scenario flow with per-step reach, clicks, CV and CVR
  */
 export const GetLinyScenarioFlowResponse = zod.object({

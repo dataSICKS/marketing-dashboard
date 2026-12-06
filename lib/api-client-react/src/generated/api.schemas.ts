@@ -106,6 +106,26 @@ export interface HealthStatus {
   status: string;
 }
 
+export type LinyDiagnosisSummarySubscriptionStatus =
+  (typeof LinyDiagnosisSummarySubscriptionStatus)[keyof typeof LinyDiagnosisSummarySubscriptionStatus];
+
+export const LinyDiagnosisSummarySubscriptionStatus = {
+  not_connected: "not_connected",
+} as const;
+
+export interface LinyDiagnosisSummary {
+  /** @minimum 0 */
+  totalFriends: number;
+  /** @minimum 0 */
+  answeredFriends: number;
+  /** @minimum 0 */
+  unansweredFriends: number;
+  /** @minimum 0 */
+  unmatchedAnswerFriends: number;
+  subscriptionStatus: LinyDiagnosisSummarySubscriptionStatus;
+  asOf: string;
+}
+
 export type LinyScenarioFlowNodeRoute =
   (typeof LinyScenarioFlowNodeRoute)[keyof typeof LinyScenarioFlowNodeRoute];
 

@@ -1,0 +1,160 @@
+import { useGetLinyDiagnosisSummary, getGetLinyDiagnosisSummaryQueryKey } from "@workspace/api-client-react";
+import { AlertTriangle, RefreshCw, Users, Info } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatNumber } from "@/lib/format";
+
+const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
+const YELLOW = "#FBBF24";
+
+export default function LineDiagnosisSummary() {
+  const query = useGetLinyDiagnosisSummary({
+    query: {
+      queryKey: getGetLinyDiagnosisSummaryQueryKey(),
+      staleTime: 300000,
+      refetchOnWindowFocus: false,
+    },
+  });
+  const data = query.data;
+  const total = data?.totalFriends ?? 0;
+  const answered = data?.answeredFriends ?? 0;
+  const unanswered = data?.unansweredFriends ?? 0;
+  const answeredWidth = total > 0 ? `${(answered / total) * 100}%` : "0%";
+  const unansweredWidth = total > 0 ? `${(unanswered / total) * 100}%` : "0%";
+  const fetchedAt = data ? new Date(data.asOf).toLocaleString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }) : "";
+
+  return (
+    <section className="flex flex-col gap-4 md:gap-5" data-testid="line-diagnosis-summary">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-amber-700">Q1 DIAGNOSIS / CURRENT SNAPSHOT</p>
+          <h2 className="mt-1 text-lg font-bold text-gray-900">診断回答状況 × 定期購入</h2>
+          <p className="mt-1 text-xs leading-5 text-gray-500">回答タグの有無で友だちを分け、購入計測との接続状況を並べて確認します。</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => query.refetch()}
+          disabled={query.isFetching}
+          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-gray-700 transition-colors hover:border-amber-300 hover:bg-amber-50 disabled:cursor-wait disabled:opacity-60"
+          data-testid="button-line-diagnosis-refresh"
+        >
+          <RefreshCw size={13} className={query.isFetching ? "animate-spin" : ""} />
+          {query.isFetching ? "取得中" : "最新データを取得"}
+        </button>
+      </div>
+
+      {query.isLoading ? (
+        <div className="grid gap-4 lg:grid-cols-[1.2fr_0.8fr]" data-testid="line-diagnosis-loading">
+          <Skeleton className="h-64 w-full rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-xl" />
+        </div>
+      ) : query.isError || !data ? (
+        <div className="rounded-xl bg-white p-8 text-center" style={CARD} role="alert" data-testid="line-diagnosis-error">
+          <AlertTriangle size={18} className="mx-auto text-amber-600" />
+          <p className="mt-2 text-sm font-semibold text-gray-800">診断回答状況を取得できませんでした。</p>
+          <p className="mt-1 text-xs text-gray-500">通信状態を確認して、もう一度お試しください。</p>
+          <button type="button" onClick={() => query.refetch()} className="mt-4 rounded-lg px-3 py-2 text-xs font-semibold text-white" style={{ background: YELLOW }} data-testid="button-line-diagnosis-retry">
+            再読み込み
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 lg:grid-cols-[1.25fr_0.75fr]">
+            <section className="min-w-0 rounded-xl bg-white p-4 md:p-5" style={CARD} data-testid="card-line-diagnosis-population">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">Q1タグの現在状況</h3>
+                  <p className="mt-1 text-[11px] leading-5 text-gray-500">友だちマスターに存在するLiny友だちIDの人数</p>
+                </div>
+                <div className="rounded-lg bg-amber-50 p-2 text-amber-700"><Users size={17} /></div>
+              </div>
+              {total === 0 ? (
+                <div className="mt-5 rounded-lg border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center" data-testid="line-diagnosis-no-friends">
+                  <p className="text-sm font-semibold text-gray-700">取り込み済みの友だちはありません</p>
+                  <p className="mt-1 text-xs text-gray-500">友だちデータが取り込まれると、Q1タグの状況を表示します。</p>
+                </div>
+              ) : (
+                <>
+                  <div className="mt-5 flex items-end gap-2">
+                    <span className="text-3xl font-bold tracking-tight text-gray-900 tabular-nums">{formatNumber(total)}</span>
+                    <span className="pb-1 text-xs text-gray-500">友だち</span>
+                  </div>
+                  <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-gray-100" aria-label="Q1タグ状況の人数比">
+                    <div className="transition-[width] duration-300" style={{ width: answeredWidth, background: YELLOW }} />
+                    <div className="transition-[width] duration-300" style={{ width: unansweredWidth, background: "#CBD5E1" }} />
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div className="rounded-lg bg-amber-50/70 p-3">
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600"><span className="h-2 w-2 rounded-full" style={{ background: YELLOW }} />現在Q1タグあり</div>
+                      <div className="mt-1.5 text-xl font-bold tabular-nums text-gray-900">{formatNumber(answered)}<span className="ml-1 text-xs font-normal text-gray-500">人</span></div>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-3">
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600"><span className="h-2 w-2 rounded-full bg-slate-400" />現在Q1タグなし</div>
+                      <div className="mt-1.5 text-xl font-bold tabular-nums text-gray-900">{formatNumber(unanswered)}<span className="ml-1 text-xs font-normal text-gray-500">人</span></div>
+                    </div>
+                  </div>
+                </>
+              )}
+              {data.unmatchedAnswerFriends > 0 && (
+                <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900" data-testid="line-diagnosis-unmatched">
+                  友だちマスターに存在しない回答タグID：<strong className="tabular-nums">{formatNumber(data.unmatchedAnswerFriends)}人</strong>（上記の友だち比較には含みません）
+                </p>
+              )}
+            </section>
+
+            <section className="min-w-0 rounded-xl bg-white p-4 md:p-5" style={CARD} data-testid="card-line-diagnosis-subscription">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">定期購入との比較</h3>
+                  <p className="mt-1 text-[11px] leading-5 text-gray-500">購入者データは現在未連携です</p>
+                </div>
+                <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[10px] font-semibold text-gray-500">未連携</span>
+              </div>
+              <div className="mt-4 overflow-x-auto rounded-lg border border-gray-100">
+                <table className="w-full min-w-[360px] text-xs" data-testid="table-line-diagnosis-comparison">
+                  <thead className="bg-gray-50 text-gray-500">
+                    <tr className="text-left">
+                      <th className="px-3 py-2.5 font-medium">グループ</th>
+                      <th className="px-3 py-2.5 text-right font-medium">対象人数</th>
+                      <th className="px-3 py-2.5 text-right font-medium">定期購入者</th>
+                      <th className="px-3 py-2.5 text-right font-medium">CVR</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-gray-700">
+                    <ComparisonRow label="現在Q1タグあり" count={total > 0 ? answered : null} />
+                    <ComparisonRow label="現在Q1タグなし" count={total > 0 ? unanswered : null} />
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-[11px] leading-5 text-gray-500">CVR差分：<strong className="font-semibold text-gray-700">未連携</strong></p>
+              <p className="mt-2 text-[11px] leading-5 text-gray-500">連携後のCVRは「ユニークな購入確定者 ÷ 各グループの対象人数」。比較可能な観測期間は連携時に定義します。</p>
+            </section>
+          </div>
+
+          <section className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 md:px-5" data-testid="line-diagnosis-scope">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-950"><Info size={13} />この比較の範囲</h3>
+            <p className="mt-1.5 text-[11px] leading-5 text-amber-950/80">
+              「Q1タグなし」は、現在タグがない状態を示し、過去に未回答だったことを意味しません。現在のスナップショットであり、過去推移ではありません。
+              LINE友だちのユニークIDを集計し、ブロック済みの友だちも含みます。ほかのレポートの期間・経路フィルターとは独立しています。
+              購入結果は未連携のため表示しておらず、回答やタグと購入の因果関係も示しません。
+            </p>
+            <p className="mt-1 text-[11px] text-amber-950/70">データ取得日時：<span className="tabular-nums">{fetchedAt}</span>（日本時間／取得時刻であり、元データの同期時刻ではありません）</p>
+          </section>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ComparisonRow({ label, count }: { label: string; count: number | null }) {
+  return (
+    <tr className="border-t border-gray-100">
+      <th scope="row" className="px-3 py-3 text-left font-medium">{label}</th>
+      <td className="px-3 py-3 text-right tabular-nums">{count === null ? "—" : `${formatNumber(count)}人`}</td>
+      <td className="px-3 py-3 text-right font-medium text-gray-500">未連携</td>
+      <td className="px-3 py-3 text-right font-medium text-gray-500">未連携</td>
+    </tr>
+  );
+}
