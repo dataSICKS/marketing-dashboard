@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { EfoAccessCvRow, EfoExitScenarioRow, EcfAdAccessCvRow } from "./efo-types.js";
 import { logger } from "./logger.js";
+import { fetchEcfLpAccessCv } from "./ecf-lp-supabase.js";
 
 function getSupabaseClient() {
   const url = process.env.SUPABASE_URL;
@@ -171,16 +172,20 @@ export async function upsertEcfAdAccessCv(
   logger.info({ rowCount: records.length, dates: dates.length }, "Upserted ecf_ad_access_cv to Supabase");
 }
 
+/**
+ * LPアクセスは `ecf-lp-supabase.ts` に一本化した。
+ *
+ * 旧 `ecf_ad_access_cv` だけを見ていたときは**広告URL18種**しか拾えず、
+ * Google・Yahoo・YouTube・TikTok・ABEMA番宣枠などが丸ごと画面に出ていなかった。
+ * いまは `ecf_lp_access_cv`（359種）と重ねて読む。
+ */
 export async function fetchEcfAdAccessCvFromSupabase(): Promise<EcfAdAccessCvRow[]> {
-  const supabase = getSupabaseClient();
-  const data = await fetchAllPages((from, to) =>
-    supabase.from("ecf_ad_access_cv").select("ad_url,ad_date,access_count").order("ad_date", { ascending: true }).range(from, to),
-  );
-  const rows: EcfAdAccessCvRow[] = data.map((r) => ({
-    adUrl: r.ad_url ?? "",
-    adDate: r.ad_date ?? "",
-    lpAccessCount: r.access_count ?? 0,
+  const merged = await fetchEcfLpAccessCv();
+  const rows: EcfAdAccessCvRow[] = merged.map((row) => ({
+    adUrl: row.adUrl,
+    adDate: row.adDate,
+    lpAccessCount: row.accessCount,
   }));
-  logger.info({ rowCount: rows.length }, "Fetched ecf_ad_access_cv from Supabase");
+  logger.info({ rowCount: rows.length }, "Fetched ECforce LP access (merged) from Supabase");
   return rows;
 }

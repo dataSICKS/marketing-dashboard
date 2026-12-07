@@ -23,4 +23,13 @@ export interface LineDeliveryItem {
   firstCvDate: string | null;
   /** @nullable */
   lastCvDate: string | null;
+  /** ECforce LP access for this pack */
+  lpAccess: number;
+  /** CV on the same identifier and date as the access data; the CVR numerator */
+  cvInAccessWindow: number;
+  /**
+   * cvInAccessWindow divided by lpAccess
+   * @nullable
+   */
+  lpCvr?: number | null;
 }

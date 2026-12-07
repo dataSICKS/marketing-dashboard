@@ -1798,7 +1798,7 @@ components:
 
     LineDeliveryItem:
       type: object
-      required: [messagePack, route, stepNumber, variants, cv, hasCoupon, firstCvDate, lastCvDate]
+      required: [messagePack, route, stepNumber, variants, cv, hasCoupon, firstCvDate, lastCvDate, lpAccess, cvInAccessWindow]
       properties:
         messagePack: { type: string }
         route: { type: string }
@@ -1808,6 +1808,9 @@ components:
         hasCoupon: { type: [boolean, "null"] }
         firstCvDate: { type: [string, "null"] }
         lastCvDate: { type: [string, "null"] }
+        lpAccess: { type: integer, description: ECforce LP access for this pack, within the dates the access data covers }
+        cvInAccessWindow: { type: integer, description: CV on the same identifier and date as the access data; the CVR numerator }
+        lpCvr: { type: [number, "null"], description: cvInAccessWindow divided by lpAccess }
 
     LineDeliverySplit:
       type: object

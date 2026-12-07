@@ -676,6 +676,16 @@ export const GetLineDeliveriesResponse = zod.object({
       hasCoupon: zod.boolean().nullable(),
       firstCvDate: zod.string().nullable(),
       lastCvDate: zod.string().nullable(),
+      lpAccess: zod.number().describe("ECforce LP access for this pack"),
+      cvInAccessWindow: zod
+        .number()
+        .describe(
+          "CV on the same identifier and date as the access data; the CVR numerator",
+        ),
+      lpCvr: zod
+        .number()
+        .nullish()
+        .describe("cvInAccessWindow divided by lpAccess"),
     }),
   ),
   unmatched: zod

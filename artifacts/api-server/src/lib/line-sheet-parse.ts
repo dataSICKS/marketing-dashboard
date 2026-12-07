@@ -419,6 +419,15 @@ export interface LineDeliveryItem {
   hasCoupon: boolean | null;
   firstCvDate: string | null;
   lastCvDate: string | null;
+  /**
+   * ECforceのLPアクセス数（この識別子に届いた分）。
+   * **取得できている期間だけ**の合計。`ecf_lp_access_cv` は2026-10-22以降しか無い。
+   */
+  lpAccess: number;
+  /** lpAccess と同じ (識別子, 日付) に限ったCV。CVRの分子。全期間のcvとは別物 */
+  cvInAccessWindow: number;
+  /** cvInAccessWindow / lpAccess。アクセスが無ければ null（0%とは書かない） */
+  lpCvr: number | null;
 }
 
 /** CVがどの識別子にも紐づかなかった分。パラメURLに未登録の識別子が増えた合図。 */
@@ -437,11 +446,35 @@ export interface LineDeliverySplit {
  * 識別子ごとのCVを、マスタの属性で寄せ直す。
  * 寄せられなかったCVは捨てずに `unmatched` として返す（合計が合わなくなるのを隠さない）。
  */
+export interface LpAccessRow {
+  adUrl: string;
+  adDate: string;
+  accessCount: number;
+}
+
+/**
+ * 配信別の集計。
+ *
+ * `access` を渡すと、識別子ごとのLPアクセス数とCVRが付く。
+ * **CVRの分子はアクセスがある (識別子, 日付) のCVだけ**にする。
+ * アクセスは2026-10-22以降しか無いのに、分子に全期間のCVを置くと率が跳ね上がるため。
+ */
 export function aggregateDeliveries(
   master: readonly LineUrlMaster[],
   cv: readonly LineUrlCv[],
   filters: { dateFrom?: string; dateTo?: string } = {},
+  access: readonly LpAccessRow[] = [],
 ) {
+  // (識別子, 日付) ごとのアクセス … CVを分子に積むかの判定用
+  const accessByKey = new Set<string>();
+  // 識別子ごとのアクセス合計 … 分母用。パックごとに全件走査しないよう先に畳む
+  const accessByIdentifier = new Map<string, number>();
+  for (const row of access) {
+    if (filters.dateFrom && row.adDate < filters.dateFrom) continue;
+    if (filters.dateTo && row.adDate > filters.dateTo) continue;
+    accessByKey.add(`${row.adUrl}\u0000${row.adDate}`);
+    accessByIdentifier.set(row.adUrl, (accessByIdentifier.get(row.adUrl) ?? 0) + row.accessCount);
+  }
   const byIdentifier = new Map(master.map((row) => [row.identifier, row]));
   const packs = new Map<string, LineDeliveryItem & { identifiers: Set<string> }>();
   const unmatched = new Map<string, number>();
@@ -463,9 +496,14 @@ export function aggregateDeliveries(
     const current = packs.get(key) ?? {
       messagePack: found.messagePack, route: found.route, stepNumber: found.stepNumber,
       variants: 0, cv: 0, hasCoupon: found.hasCoupon, firstCvDate: null, lastCvDate: null,
+      lpAccess: 0, cvInAccessWindow: 0, lpCvr: null,
       identifiers: new Set<string>(),
     };
     current.cv += entry.cv;
+    // アクセスが取れている日のCVだけを分子に積む（分母と同じ母集団にする）
+    if (accessByKey.has(`${entry.identifier}\u0000${entry.date}`)) {
+      current.cvInAccessWindow += entry.cv;
+    }
     current.identifiers.add(entry.identifier);
     if (!current.firstCvDate || entry.date < current.firstCvDate) current.firstCvDate = entry.date;
     if (!current.lastCvDate || entry.date > current.lastCvDate) current.lastCvDate = entry.date;
@@ -483,7 +521,14 @@ export function aggregateDeliveries(
 
   return {
     items: [...packs.values()]
-      .map(({ identifiers, ...item }) => ({ ...item, variants: identifiers.size }))
+      .map(({ identifiers, ...item }) => {
+        let lpAccess = 0;
+        for (const identifier of identifiers) lpAccess += accessByIdentifier.get(identifier) ?? 0;
+        return {
+          ...item, variants: identifiers.size, lpAccess,
+          lpCvr: lpAccess > 0 ? item.cvInAccessWindow / lpAccess : null,
+        };
+      })
       .sort((a, b) => b.cv - a.cv || (a.stepNumber ?? 99) - (b.stepNumber ?? 99)),
     unmatched: [...unmatched]
       .map(([identifier, value]) => ({ identifier, cv: value }))
