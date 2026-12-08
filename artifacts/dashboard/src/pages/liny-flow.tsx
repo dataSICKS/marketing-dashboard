@@ -1,5 +1,5 @@
 import { useGetLinyScenarioFlow, getGetLinyScenarioFlowQueryKey } from "@workspace/api-client-react";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import LinyBlockCohorts from "@/components/LinyBlockCohorts";
@@ -47,7 +47,7 @@ export default function LinyFlowPage() {
     );
   }
 
-  const { nodes, normalDays, amagiftDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf } = query.data;
+  const { nodes, normalDays, amagiftDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, asOf } = query.data;
   const summaryOf = (route: string) => routeSummaries.find((s) => s.route === route);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
@@ -188,20 +188,6 @@ export default function LinyFlowPage() {
           </div>
         </div>
       )}
-
-      <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
-        <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-700">
-          <Info className="h-3.5 w-3.5" />
-          数字の読み方
-        </h2>
-        <ul className="space-y-1.5">
-          {notes.map((note) => (
-            <li key={note} className="text-xs leading-relaxed text-gray-600">
-              ・{note.replaceAll("**", "")}
-            </li>
-          ))}
-        </ul>
-      </div>
     </div>
   );
 }
