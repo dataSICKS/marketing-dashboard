@@ -52,6 +52,7 @@ export * from "./getEfoFiltersParams";
 export * from "./getLineDataGrain";
 export * from "./getLineDataParams";
 export * from "./getLineDeliveriesParams";
+export * from "./getLinyScenarioFlowParams";
 export * from "./getLtvDataDataset";
 export * from "./getLtvDataOptout";
 export * from "./getLtvDataParams";

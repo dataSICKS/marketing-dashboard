@@ -497,6 +497,9 @@ paths:
       operationId: getLinyScenarioFlow
       tags: [line]
       summary: Diagnostic scenario flow with per-step reach, clicks, CV and CVR
+      parameters:
+        - { name: dateFrom, in: query, schema: { type: string }, description: Lower bound YYYY-MM-DD (JST) }
+        - { name: dateTo, in: query, schema: { type: string }, description: Upper bound YYYY-MM-DD (JST) }
       responses:
         "200":
           description: "Reach is an estimate; clicks and CV are measured"
@@ -504,6 +507,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LinyScenarioFlowResponse"
+        "400":
+          description: Invalid date range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Database unavailable
           content:

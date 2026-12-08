@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent } from "./liny-scenario-flow.js";
+import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent, FlowDateRange } from "./liny-scenario-flow.js";
+import { isDateInRange, jstDateFromIso } from "./liny-scenario-flow.js";
 import type { FriendRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
 import { summarizeDiagnosis } from "./liny-diagnosis-summary.js";
@@ -96,12 +97,13 @@ export async function loadLinyDiagnosisSummary() {
   };
 }
 
-export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
-  const [events, tags] = await Promise.all([
+export async function loadLinyFlowSources(range?: FlowDateRange): Promise<LinyFlowSources> {
+  const [rawEvents, tags] = await Promise.all([
     pageAll<{ friend_id: number; scenario_name: string; event: string; occurred_at: string }>(
       "liny_scenario_event", "friend_id,scenario_name,event,occurred_at"),
     pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name"),
   ]);
+  const events = rawEvents.filter((e) => isDateInRange(jstDateFromIso(e.occurred_at), range));
 
   // 分岐の判定に要るタグだけ引く（診断Q1〜Q3）。全友だちのタグを引くと十数万行になる。
   const surveyTags = new Map<number, { question: "q1" | "q2" | "q3"; choice: string }>();
@@ -141,9 +143,18 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
   const clicksByIdentifier: Record<string, number> = {};
   const cvByIdentifier: Record<string, number> = {};
   for (const row of ecfLpRows) {
+    if (!isDateInRange(row.adDate, range)) continue;
     clicksByIdentifier[row.adUrl] = (clicksByIdentifier[row.adUrl] ?? 0) + row.accessCount;
     cvByIdentifier[row.adUrl] = (cvByIdentifier[row.adUrl] ?? 0) + row.cvOrder;
   }
+
+  const filteredBlocks = range?.dateTo
+    ? blockRows.filter((b) => {
+        const day = jstDateFromIso(b.occurred_at);
+        return day !== "" && day <= range.dateTo!;
+      })
+    : blockRows;
+  const filteredFriends = friendRows.filter((f) => isDateInRange(jstDateFromIso(f.created_at), range));
 
   const counts = new Map<string, number>();
   for (const event of events) {
@@ -161,8 +172,8 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     clicksByIdentifier,
     cvByIdentifier,
     urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
-    blocks: blockRows.map((b) => ({ friendId: b.friend_id, blockedAt: b.occurred_at })),
-    friends: friendRows.map((f) => ({
+    blocks: filteredBlocks.map((b) => ({ friendId: b.friend_id, blockedAt: b.occurred_at })),
+    friends: filteredFriends.map((f) => ({
       friendId: f.friend_id, createdAt: f.created_at, isBlocked: f.is_blocked,
     })),
     scenarioCounts: [...counts.entries()]

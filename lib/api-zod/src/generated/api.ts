@@ -761,6 +761,17 @@ export const GetLinyDiagnosisSummaryResponse = zod.object({
 /**
  * @summary Diagnostic scenario flow with per-step reach, clicks, CV and CVR
  */
+export const GetLinyScenarioFlowQueryParams = zod.object({
+  dateFrom: zod.coerce
+    .string()
+    .optional()
+    .describe("Lower bound YYYY-MM-DD (JST)"),
+  dateTo: zod.coerce
+    .string()
+    .optional()
+    .describe("Upper bound YYYY-MM-DD (JST)"),
+});
+
 export const GetLinyScenarioFlowResponse = zod.object({
   nodes: zod.array(
     zod.object({

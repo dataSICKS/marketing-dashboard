@@ -1740,6 +1740,17 @@ export type GetLineDeliveriesParams = {
   dateTo?: string;
 };
 
+export type GetLinyScenarioFlowParams = {
+  /**
+   * Lower bound YYYY-MM-DD (JST)
+   */
+  dateFrom?: string;
+  /**
+   * Upper bound YYYY-MM-DD (JST)
+   */
+  dateTo?: string;
+};
+
 export type GetLtvOptoutAnalysisParams = {
   /**
    * First observed purchase month lower bound YYYY-MM

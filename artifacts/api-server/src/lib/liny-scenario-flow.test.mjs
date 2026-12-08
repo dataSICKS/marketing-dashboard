@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   FLOW_NODES, BRANCH_CHOICES, RESULT_TYPES, routeDays, flowMetrics,
   SCENARIO_NORMAL, SCENARIO_AMAGIFT, deriveIdentifiers, routeSummaries,
+  isIsoDate, jstDateFromIso, isDateInRange, effectiveAsOfForRange,
 } from "./liny-scenario-flow.ts";
 
 const start = (friendId, scenarioName, startedAt) => ({ friendId, scenarioName, startedAt });
@@ -352,4 +353,32 @@ test("clicksByIdentifier を渡すとECforce LPアクセス数からクリック
   assert.equal(d0.clickFriends, 0);
   assert.equal(d0.cv, 5);
   assert.equal(d0.cvr, 0.05);
+});
+
+test("isIsoDate は実在する YYYY-MM-DD のみ true を返す", () => {
+  assert.equal(isIsoDate("2026-11-24"), true);
+  assert.equal(isIsoDate("2026-02-29"), false);
+  assert.equal(isIsoDate("2026/11/24"), false);
+  assert.equal(isIsoDate("invalid"), false);
+});
+
+test("jstDateFromIso はUTCタイムスタンプをJSTの暦日に変換する", () => {
+  assert.equal(jstDateFromIso("2026-11-23T14:59:59Z"), "2026-11-23");
+  assert.equal(jstDateFromIso("2026-11-23T15:00:00Z"), "2026-11-24");
+  assert.equal(jstDateFromIso("invalid"), "");
+});
+
+test("isDateInRange は両端含む範囲で判定し、未指定時は全件通す", () => {
+  assert.equal(isDateInRange("2026-11-23", undefined), true);
+  assert.equal(isDateInRange("2026-11-23", { dateFrom: "2026-11-24" }), false);
+  assert.equal(isDateInRange("2026-11-24", { dateFrom: "2026-11-24" }), true);
+  assert.equal(isDateInRange("2026-11-30", { dateFrom: "2026-11-24", dateTo: "2026-11-30" }), true);
+  assert.equal(isDateInRange("2026-12-01", { dateFrom: "2026-11-24", dateTo: "2026-11-30" }), false);
+});
+
+test("effectiveAsOfForRange は過去日の dateTo 指定時にその日のJST終端を返す", () => {
+  const now = "2026-12-09T03:00:00.000Z";
+  assert.equal(effectiveAsOfForRange(now, undefined), now);
+  assert.equal(effectiveAsOfForRange(now, "2026-11-30"), "2026-11-30T14:59:59.999Z");
+  assert.equal(effectiveAsOfForRange(now, "2026-12-31"), now);
 });

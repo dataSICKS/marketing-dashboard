@@ -267,6 +267,45 @@ export interface FlowNodeMetrics extends FlowNode {
 }
 
 const DAY_MS = 86400000;
+const JST_OFFSET_MS = 9 * 3600000;
+
+export interface FlowDateRange {
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+/** `YYYY-MM-DD` 形式かつ実在する暦日かを判定する */
+export function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
+/** ISO8601タイムスタンプをJSTの暦日（`YYYY-MM-DD`）に変換する */
+export function jstDateFromIso(iso: string): string {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return "";
+  return new Date(time + JST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/** JST暦日が指定された `[dateFrom, dateTo]`（両端含む）に収まるかを返す */
+export function isDateInRange(day: string, range?: FlowDateRange): boolean {
+  if (!range?.dateFrom && !range?.dateTo) return true;
+  if (!day) return false;
+  if (range.dateFrom && day < range.dateFrom) return false;
+  if (range.dateTo && day > range.dateTo) return false;
+  return true;
+}
+
+/** `dateTo` が指定されている場合、その日のJST終端と現在時刻の早い方を集計基準時点にする */
+export function effectiveAsOfForRange(nowIso: string, dateTo?: string): string {
+  if (!dateTo || !isIsoDate(dateTo)) return nowIso;
+  const endOfTo = Date.parse(`${dateTo}T23:59:59.999+09:00`);
+  const now = Date.parse(nowIso);
+  if (Number.isNaN(endOfTo) || Number.isNaN(now)) return nowIso;
+  return endOfTo < now ? new Date(endOfTo).toISOString() : nowIso;
+}
 
 /**
  * 工程ごとの数字を出す。

@@ -1,7 +1,18 @@
 import { Router, type IRouter } from "express";
-import { GetLinyScenarioFlowResponse, GetLinyDiagnosisSummaryResponse } from "@workspace/api-zod";
+import {
+  GetLinyScenarioFlowQueryParams,
+  GetLinyScenarioFlowResponse,
+  GetLinyDiagnosisSummaryResponse,
+} from "@workspace/api-zod";
 import { loadLinyFlowSources, loadLinyDiagnosisSummary } from "../lib/liny-supabase.js";
-import { flowMetrics, routeDays, routeSummaries, deriveIdentifiers } from "../lib/liny-scenario-flow.js";
+import {
+  flowMetrics,
+  routeDays,
+  routeSummaries,
+  deriveIdentifiers,
+  isIsoDate,
+  effectiveAsOfForRange,
+} from "../lib/liny-scenario-flow.js";
 import { blockCohorts } from "../lib/liny-tag-cv.js";
 import { logger } from "../lib/logger.js";
 
@@ -39,11 +50,27 @@ const NOTES = [
   "「残り」は、まだそのDayに到達していない人数です。0でない工程の数字はこれから増えます。",
 ];
 
-router.get("/liny/scenario-flow", async (_req, res): Promise<void> => {
+router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
+  const parsed = GetLinyScenarioFlowQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "集計期間の指定が不正です" });
+    return;
+  }
+  const dateFrom = parsed.data.dateFrom?.trim() || undefined;
+  const dateTo = parsed.data.dateTo?.trim() || undefined;
+  if ((dateFrom && !isIsoDate(dateFrom)) || (dateTo && !isIsoDate(dateTo))) {
+    res.status(400).json({ error: "日付は YYYY-MM-DD 形式で指定してください" });
+    return;
+  }
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    res.status(400).json({ error: "期間の開始日が終了日より後です" });
+    return;
+  }
+
   try {
-    const sources = await loadLinyFlowSources();
+    const sources = await loadLinyFlowSources({ dateFrom, dateTo });
     const derived = deriveIdentifiers(sources.urlMaster);
-    const asOf = new Date().toISOString();
+    const asOf = effectiveAsOfForRange(new Date().toISOString(), dateTo);
     const nodes = flowMetrics({
       starts: sources.starts,
       choices: sources.choices,

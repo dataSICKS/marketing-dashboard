@@ -45,6 +45,7 @@ import type {
   GetEfoFiltersParams,
   GetLineDataParams,
   GetLineDeliveriesParams,
+  GetLinyScenarioFlowParams,
   GetLtvDataParams,
   GetLtvFiltersParams,
   GetLtvOptoutAnalysisParams,
@@ -1637,44 +1638,69 @@ export function useGetLinyDiagnosisSummary<
   return { ...query, queryKey: queryOptions.queryKey };
 }
 
-export const getGetLinyScenarioFlowUrl = () => {
-  return `/api/liny/scenario-flow`;
+export const getGetLinyScenarioFlowUrl = (
+  params?: GetLinyScenarioFlowParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/liny/scenario-flow?${stringifiedParams}`
+    : `/api/liny/scenario-flow`;
 };
 
 /**
  * @summary Diagnostic scenario flow with per-step reach, clicks, CV and CVR
  */
 export const getLinyScenarioFlow = async (
+  params?: GetLinyScenarioFlowParams,
   options?: RequestInit,
 ): Promise<LinyScenarioFlowResponse> => {
-  return customFetch<LinyScenarioFlowResponse>(getGetLinyScenarioFlowUrl(), {
-    ...options,
-    method: "GET",
-  });
+  return customFetch<LinyScenarioFlowResponse>(
+    getGetLinyScenarioFlowUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
 };
 
-export const getGetLinyScenarioFlowQueryKey = () => {
-  return [`/api/liny/scenario-flow`] as const;
+export const getGetLinyScenarioFlowQueryKey = (
+  params?: GetLinyScenarioFlowParams,
+) => {
+  return [`/api/liny/scenario-flow`, ...(params ? [params] : [])] as const;
 };
 
 export const getGetLinyScenarioFlowQueryOptions = <
   TData = Awaited<ReturnType<typeof getLinyScenarioFlow>>,
   TError = ErrorType<ErrorResponse>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getLinyScenarioFlow>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: GetLinyScenarioFlowParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLinyScenarioFlow>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetLinyScenarioFlowQueryKey();
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLinyScenarioFlowQueryKey(params);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof getLinyScenarioFlow>>
-  > = ({ signal }) => getLinyScenarioFlow({ signal, ...requestOptions });
+  > = ({ signal }) =>
+    getLinyScenarioFlow(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof getLinyScenarioFlow>>,
@@ -1695,15 +1721,18 @@ export type GetLinyScenarioFlowQueryError = ErrorType<ErrorResponse>;
 export function useGetLinyScenarioFlow<
   TData = Awaited<ReturnType<typeof getLinyScenarioFlow>>,
   TError = ErrorType<ErrorResponse>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof getLinyScenarioFlow>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getGetLinyScenarioFlowQueryOptions(options);
+>(
+  params?: GetLinyScenarioFlowParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLinyScenarioFlow>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLinyScenarioFlowQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

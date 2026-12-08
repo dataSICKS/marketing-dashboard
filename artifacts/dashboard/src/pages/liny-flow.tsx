@@ -5,11 +5,13 @@ import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import LinyBlockCohorts from "@/components/LinyBlockCohorts";
 import LinyStepPerformance from "@/components/LinyStepPerformance";
 import { formatNumber } from "@/lib/format";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 const YELLOW = "#FBBF24";
 const YELLOW_DARK = "#D97706";
+const SWITCH_DATE = "2026-11-24";
+const DATE_INPUT_CLS = "rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs text-gray-800 focus:border-amber-500 focus:outline-none";
 
 type LinyFlowTab = "flow" | "performance";
 const VIEW_TABS: { value: LinyFlowTab; label: string }[] = [
@@ -24,11 +26,28 @@ const EVENT_LABELS: Record<string, string> = {
 export default function LinyFlowPage() {
   const [activeTab, setActiveTab] = useState<LinyFlowTab>("flow");
   const [route, setRoute] = useState<"normal" | "amagift">("normal");
-  const query = useGetLinyScenarioFlow({
-    query: { queryKey: getGetLinyScenarioFlowQueryKey(), staleTime: 5 * 60 * 1000 },
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const rangeError = dateFrom && dateTo && dateFrom > dateTo ? "期間の開始日が終了日より後です。" : null;
+  const queryParams = useMemo(() => ({
+    ...(dateFrom ? { dateFrom } : {}),
+    ...(dateTo ? { dateTo } : {}),
+  }), [dateFrom, dateTo]);
+
+  const query = useGetLinyScenarioFlow(queryParams, {
+    query: {
+      queryKey: getGetLinyScenarioFlowQueryKey(queryParams),
+      enabled: !rangeError,
+      staleTime: 5 * 60 * 1000,
+      placeholderData: (previous) => previous,
+    },
   });
 
-  if (query.isLoading) {
+  const isAllPeriod = !dateFrom && !dateTo;
+  const isSinceSwitch = dateFrom === SWITCH_DATE && !dateTo;
+
+  if (query.isLoading && !query.data) {
     return (
       <div className="space-y-3 p-6">
         <Skeleton className="h-8 w-72" />
@@ -67,6 +86,69 @@ export default function LinyFlowPage() {
           </span>
         </p>
       </header>
+
+      <div className="rounded-lg bg-white px-4 py-3" style={CARD} data-testid="liny-flow-date-filter">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-gray-600">集計期間</span>
+            <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5" role="group" aria-label="集計期間プリセット">
+              <button
+                type="button"
+                aria-pressed={isAllPeriod}
+                onClick={() => { setDateFrom(""); setDateTo(""); }}
+                data-testid="button-liny-period-all"
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isAllPeriod ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
+              >
+                全期間
+              </button>
+              <button
+                type="button"
+                aria-pressed={isSinceSwitch}
+                onClick={() => { setDateFrom(SWITCH_DATE); setDateTo(""); }}
+                data-testid="button-liny-period-since-switch"
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isSinceSwitch ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
+              >
+                切り替え日（{SWITCH_DATE}）以降
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(event) => setDateFrom(event.target.value)}
+                className={DATE_INPUT_CLS}
+                aria-label="集計期間の開始日"
+                data-testid="input-liny-date-from"
+              />
+              <span className="text-xs text-gray-400">〜</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(event) => setDateTo(event.target.value)}
+                className={DATE_INPUT_CLS}
+                aria-label="集計期間の終了日"
+                data-testid="input-liny-date-to"
+              />
+            </div>
+            {!isAllPeriod && (
+              <button
+                type="button"
+                onClick={() => { setDateFrom(""); setDateTo(""); }}
+                data-testid="button-liny-period-clear"
+                className="text-xs text-amber-700 underline hover:text-amber-800"
+              >
+                クリア
+              </button>
+            )}
+          </div>
+          {query.isFetching && (
+            <span className="text-xs text-amber-700" role="status">集計中...</span>
+          )}
+        </div>
+        {rangeError && (
+          <p className="mt-2 text-xs text-red-600" role="alert">{rangeError}</p>
+        )}
+      </div>
 
       {measured === 0 && (
         <div className="flex gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
