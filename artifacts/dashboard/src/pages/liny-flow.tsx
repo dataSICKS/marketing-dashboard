@@ -1,10 +1,8 @@
 import { useGetLinyScenarioFlow, getGetLinyScenarioFlowQueryKey } from "@workspace/api-client-react";
-import { AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import LinyBlockCohorts from "@/components/LinyBlockCohorts";
 import LinyStepPerformance from "@/components/LinyStepPerformance";
-import { formatNumber } from "@/lib/format";
 import { buildLinyFlowUrl, isInvertedDateRange, parseLinyFlowDateParams } from "@/lib/liny-flow-url";
 import { useEffect, useMemo, useState } from "react";
 
@@ -19,10 +17,6 @@ const VIEW_TABS: { value: LinyFlowTab; label: string }[] = [
   { value: "flow", label: "フロー図" },
   { value: "performance", label: "ステップ別の効果比較" },
 ];
-
-const EVENT_LABELS: Record<string, string> = {
-  registered: "登録", started: "開始", stopped: "停止", completed: "読了",
-};
 
 export default function LinyFlowPage() {
   const [activeTab, setActiveTab] = useState<LinyFlowTab>("flow");
@@ -75,17 +69,12 @@ export default function LinyFlowPage() {
   const amagiftDays = data?.amagiftDays ?? [];
   const routeSummaries = data?.routeSummaries ?? [];
   const blockCohorts = data?.blockCohorts ?? [];
-  const scenarioCounts = data?.scenarioCounts ?? [];
-  const richMenu = data?.richMenu ?? [];
-  const unmatchedIdentifiers = data?.unmatchedIdentifiers ?? [];
   const asOf = data?.asOf;
   const summaryOf = (target: string) => routeSummaries.find((s) => s.route === target);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
   const normalIdentifiers = new Set(normal.flatMap(n => n.identifiers));
   const sharedIdentifiers = [...new Set(amagift.flatMap(n => n.identifiers).filter(id => normalIdentifiers.has(id)))];
-  const measured = nodes.filter((n) => n.measured).length;
-  const sicks = scenarioCounts.filter((s) => s.name.startsWith("SICKS提案用"));
 
   return (
     <div className="space-y-5 p-6">
@@ -180,37 +169,6 @@ export default function LinyFlowPage() {
         </div>
       ) : (
         <>
-
-      {measured === 0 && (
-        <div className="flex gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            <p className="font-medium">クリック数とCV数がまだ1工程も測れていません。</p>
-            <p className="mt-1 text-xs leading-relaxed">
-              各工程のLPリンクをLINYの「計測URL」として登録すると、その日からアクセスが記録されます。
-              登録後、URLの <code className="rounded bg-amber-100 px-1">?u=</code> の値（ECforceの識別子）を
-              工程に割り当てれば、この画面のクリック・CV・CVRが埋まります。
-              <strong>いま「—」になっているのは0件という意味ではありません。</strong>
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
-        <h2 className="mb-2 text-xs font-semibold text-gray-700">シナリオの状況</h2>
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          {sicks.length === 0 && <p className="text-xs text-gray-400">まだ記録がありません。</p>}
-          {sicks.map((s) => (
-            <div key={`${s.name}-${s.event}`} className="text-xs">
-              <span className="text-gray-500">{s.name}</span>
-              <span className="mx-1 text-gray-300">/</span>
-              <span className="text-gray-500">{EVENT_LABELS[s.event] ?? s.event}</span>
-              <span className="ml-1.5 tabular-nums font-medium text-gray-900">{formatNumber(s.count)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
       <div className="overflow-x-auto" style={{ borderBottom: "1px solid #EBEBEB" }}>
         <div className="flex min-w-max items-center gap-0" role="tablist" aria-label="診断シナリオの表示切替">
           {VIEW_TABS.map((tab) => (
@@ -268,38 +226,6 @@ export default function LinyFlowPage() {
 
           <LinyBlockCohorts rows={blockCohorts} />
         </>
-      )}
-
-      {richMenu.length > 0 && (
-        <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
-          <h2 className="mb-1 text-xs font-semibold text-gray-700">リッチメニューのURL</h2>
-          <p className="mb-2 text-[11px] text-gray-500">
-            工程の配信ではなく、その期間に表示しているリッチメニューのリンクです。フロー図の数字には含めていません。
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {richMenu.map((item) => (
-              <span key={item.identifier} className="rounded bg-gray-100 px-2 py-1 text-[11px] text-gray-600">
-                Day{item.day}
-                <span className="ml-1.5 font-mono text-[10px] text-gray-500">{item.identifier}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {unmatchedIdentifiers.length > 0 && (
-        <div className="rounded-lg bg-amber-50 px-4 py-3" style={CARD}>
-          <h2 className="mb-1 text-xs font-semibold text-amber-800">工程に割り当てられなかった配信URL</h2>
-          <p className="mb-2 text-[11px] text-amber-700">
-            配信URL名が想定の形（<code>20d_q3_毛先広がり_shindan</code>）に合わないか、選択肢の名前が対応表にありません。
-            捨てずにここに出しています。
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {unmatchedIdentifiers.map((id) => (
-              <span key={id} className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] text-amber-800">{id}</span>
-            ))}
-          </div>
-        </div>
       )}
         </>
       )}
