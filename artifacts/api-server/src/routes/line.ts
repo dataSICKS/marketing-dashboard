@@ -7,6 +7,7 @@ import { fetchLineSheet } from "../lib/line-sheets.js";
 import { saveLineSnapshot, fetchLineFromSupabase } from "../lib/line-supabase.js";
 import { LINE_ZONES, aggregateDeliveries, verifyLineRow } from "../lib/line-sheet-parse.js";
 import { fetchEcfLpAccessCv } from "../lib/ecf-lp-supabase.js";
+import { clearLinyFlowCache } from "../lib/liny-supabase.js";
 import { aggregateLineRows, summarizeLineZone, type LineGrain } from "../lib/line-aggregate.js";
 
 const router: IRouter = Router();
@@ -72,6 +73,7 @@ router.post("/line/sync", async (req, res): Promise<void> => {
     const syncedAt = new Date().toISOString();
     const saved = await saveLineSnapshot(snapshot.daily, snapshot.master, snapshot.cv, syncedAt);
     cache = null;
+    clearLinyFlowCache();
     res.json(SyncLineResponse.parse({
       dailyRows: snapshot.daily.length,
       zoneRows: saved.zoneRows,

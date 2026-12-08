@@ -3,8 +3,7 @@ import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent,
 import { isDateInRange, jstDateFromIso } from "./liny-scenario-flow.js";
 import type { FriendRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
-import { summarizeDiagnosis } from "./liny-diagnosis-summary.js";
-import { fetchEcfLpAccessCv } from "./ecf-lp-supabase.js";
+import { fetchEcfLpAccessCv, type EcfLpRow } from "./ecf-lp-supabase.js";
 
 /**
  * LINY由来のテーブルを読む。書き込みは `liny-api/sync.py`（ローカルcron）が担当で、
@@ -20,8 +19,10 @@ import { fetchEcfLpAccessCv } from "./ecf-lp-supabase.js";
  * - `liny_friend`          … 友だちの追加日時。コホートの分母
  */
 
-/** Supabaseは1回のリクエストで1000行までしか返さない。必ずページングする。 */
+/** Supabaseは1回のリクエストで1000行までしか返さない。並列ページングする。 */
 const PAGE = 1000;
+const PAGE_CONCURRENCY = 8;
+const CACHE_TTL_MS = 5 * 60 * 1000;
 
 function client() {
   const url = process.env.SUPABASE_URL;
@@ -40,18 +41,43 @@ async function pageAll<T>(
   refine?: (query: SelectQuery) => SelectQuery,
 ): Promise<T[]> {
   const supabase = client();
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const base = supabase.from(table).select(columns).range(from, from + PAGE - 1) as SelectQuery;
-    const { data, error } = await (refine ? refine(base) : base);
-    if (error) {
-      logger.error({ error, table }, "Supabase LINY read failed");
-      throw new Error(`${table} の読み取りに失敗しました: ${error.message}`);
-    }
-    const batch = (data ?? []) as unknown as T[];
-    rows.push(...batch);
-    if (batch.length < PAGE) return rows;
+  const firstBase = supabase
+    .from(table)
+    .select(columns, { count: "exact" })
+    .range(0, PAGE - 1) as SelectQuery;
+  const { data: firstData, count, error: firstError } = await (refine ? refine(firstBase) : firstBase);
+  if (firstError) {
+    logger.error({ error: firstError, table }, "Supabase LINY read failed");
+    throw new Error(`${table} の読み取りに失敗しました: ${firstError.message}`);
   }
+  const firstBatch = (firstData ?? []) as unknown as T[];
+  if (firstBatch.length < PAGE || (count !== null && count <= PAGE)) {
+    return firstBatch;
+  }
+
+  const total = count ?? firstBatch.length;
+  const offsets: number[] = [];
+  for (let from = PAGE; from < total; from += PAGE) offsets.push(from);
+
+  const pages: T[][] = new Array(offsets.length);
+  for (let i = 0; i < offsets.length; i += PAGE_CONCURRENCY) {
+    const slice = offsets.slice(i, i + PAGE_CONCURRENCY);
+    const results = await Promise.all(
+      slice.map(async (from) => {
+        const base = supabase.from(table).select(columns).range(from, from + PAGE - 1) as SelectQuery;
+        const { data, error } = await (refine ? refine(base) : base);
+        if (error) {
+          logger.error({ error, table }, "Supabase LINY read failed");
+          throw new Error(`${table} の読み取りに失敗しました: ${error.message}`);
+        }
+        return (data ?? []) as unknown as T[];
+      }),
+    );
+    results.forEach((batch, idx) => {
+      pages[i + idx] = batch;
+    });
+  }
+  return [firstBatch, ...pages].flat();
 }
 
 export interface LinyFlowSources {
@@ -75,71 +101,184 @@ export interface LinyFlowSources {
 /** `診断Q1：磨き残し対策` → `{ question: "q1", choice: "磨き残し対策" }` */
 const SURVEY_TAG = /^診断Q([1-3])[：:](.+)$/;
 
-/** Read only the three small inputs needed by the diagnosis comparison. */
-export async function loadLinyDiagnosisSummary() {
-  const [tags, friends] = await Promise.all([
-    pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name",
-      (q) => q.order("tag_id")),
-    pageAll<{ friend_id: number }>("liny_friend", "friend_id",
-      (q) => q.order("friend_id")),
+type DiagnosisSummaryResult = {
+  totalFriends: number;
+  answeredFriends: number;
+  unansweredFriends: number;
+  unmatchedAnswerFriends: number;
+  subscriptionStatus: "not_connected";
+  asOf: string;
+};
+
+let diagnosisCache: { value: DiagnosisSummaryResult; expires: number } | null = null;
+let diagnosisInFlight: Promise<DiagnosisSummaryResult> | null = null;
+
+async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult> {
+  const supabase = client();
+  const [tags, friendCountRes] = await Promise.all([
+    pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name", (q) => q.order("tag_id")),
+    supabase.from("liny_friend").select("friend_id", { count: "exact", head: true }),
   ]);
+  if (friendCountRes.error || friendCountRes.count === null) {
+    logger.error({ error: friendCountRes.error }, "Supabase liny_friend count failed");
+    throw new Error(`liny_friend の件数取得に失敗しました: ${friendCountRes.error?.message ?? "count is null"}`);
+  }
+  const totalFriends = friendCountRes.count;
+
   const q1Ids = tags.filter((tag) => /^診断Q1[：:](.+)$/.test(tag.name.trim()))
     .map((tag) => tag.tag_id);
   // Missing tag definitions must not turn the entire population into "unanswered".
   if (!q1Ids.length) throw new Error("診断Q1のタグ定義が取得できませんでした");
-  const answers = await pageAll<{ friend_id: number; tag_id: number }>(
-    "liny_friend_tag", "friend_id,tag_id",
-    (q) => q.in("tag_id", q1Ids).order("friend_id").order("tag_id"),
+
+  const answers = await pageAll<{ friend_id: number }>(
+    "liny_friend_tag", "friend_id",
+    (q) => q.in("tag_id", q1Ids).order("friend_id"),
   );
+  const uniqueAnswerIds = [...new Set(answers.map((a) => a.friend_id))];
+
+  // Verify answered friend_ids exist in liny_friend in small chunks instead of downloading all 50k+ friends.
+  const CHUNK = 500;
+  const matchedIds = new Set<number>();
+  const chunks: number[][] = [];
+  for (let i = 0; i < uniqueAnswerIds.length; i += CHUNK) {
+    chunks.push(uniqueAnswerIds.slice(i, i + CHUNK));
+  }
+  const chunkResults = await Promise.all(
+    chunks.map(async (chunk) => {
+      const { data, error } = await supabase
+        .from("liny_friend")
+        .select("friend_id")
+        .in("friend_id", chunk);
+      if (error) {
+        logger.error({ error }, "Supabase liny_friend lookup failed");
+        throw new Error(`liny_friend の照合に失敗しました: ${error.message}`);
+      }
+      return (data ?? []) as { friend_id: number }[];
+    }),
+  );
+  for (const rows of chunkResults) {
+    for (const row of rows) matchedIds.add(row.friend_id);
+  }
+
+  const answeredFriends = matchedIds.size;
+  const unmatchedAnswerFriends = uniqueAnswerIds.length - answeredFriends;
   return {
-    ...summarizeDiagnosis(friends.map((f) => f.friend_id), answers.map((a) => a.friend_id)),
+    totalFriends,
+    answeredFriends,
+    unansweredFriends: Math.max(0, totalFriends - answeredFriends),
+    unmatchedAnswerFriends,
+    subscriptionStatus: "not_connected",
     asOf: new Date().toISOString(),
   };
 }
 
-export async function loadLinyFlowSources(range?: FlowDateRange): Promise<LinyFlowSources> {
-  const [rawEvents, tags] = await Promise.all([
-    pageAll<{ friend_id: number; scenario_name: string; event: string; occurred_at: string }>(
-      "liny_scenario_event", "friend_id,scenario_name,event,occurred_at"),
-    pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name"),
-  ]);
-  const events = rawEvents.filter((e) => isDateInRange(jstDateFromIso(e.occurred_at), range));
+/** Read only the small inputs needed by the diagnosis comparison (cached 5 min). */
+export async function loadLinyDiagnosisSummary(force = false): Promise<DiagnosisSummaryResult> {
+  if (!force && diagnosisCache && diagnosisCache.expires > Date.now()) {
+    return diagnosisCache.value;
+  }
+  if (diagnosisInFlight) return diagnosisInFlight;
+  const request = fetchLinyDiagnosisSummaryFresh();
+  diagnosisInFlight = request;
+  try {
+    const value = await request;
+    diagnosisCache = { value, expires: Date.now() + CACHE_TTL_MS };
+    return value;
+  } finally {
+    diagnosisInFlight = null;
+  }
+}
 
-  // 分岐の判定に要るタグだけ引く（診断Q1〜Q3）。全友だちのタグを引くと十数万行になる。
-  const surveyTags = new Map<number, { question: "q1" | "q2" | "q3"; choice: string }>();
-  for (const tag of tags) {
-    const match = SURVEY_TAG.exec(tag.name.trim());
-    if (match) {
-      surveyTags.set(tag.tag_id, {
-        question: `q${match[1]}` as "q1" | "q2" | "q3",
-        choice: match[2].trim(),
-      });
+interface RawLinyFlowSources {
+  rawEvents: { friend_id: number; scenario_name: string; event: string; occurred_at: string }[];
+  choices: FriendChoices[];
+  ecfLpRows: EcfLpRow[];
+  urlMaster: UrlMasterRow[];
+  blockRows: { friend_id: number; occurred_at: string }[];
+  friendRows: { friend_id: number; created_at: string; is_blocked: boolean }[];
+}
+
+let flowRawCache: { value: RawLinyFlowSources; expires: number } | null = null;
+let flowRawInFlight: Promise<RawLinyFlowSources> | null = null;
+
+export function clearLinyFlowCache(): void {
+  flowRawCache = null;
+  diagnosisCache = null;
+}
+
+async function fetchRawLinyFlowSources(): Promise<RawLinyFlowSources> {
+  // Run all independent table reads in parallel; chain survey tag links right after tags.
+  const choicesPromise = (async () => {
+    const tags = await pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name", (q) => q.order("tag_id"));
+    const surveyTags = new Map<number, { question: "q1" | "q2" | "q3"; choice: string }>();
+    for (const tag of tags) {
+      const match = SURVEY_TAG.exec(tag.name.trim());
+      if (match) {
+        surveyTags.set(tag.tag_id, {
+          question: `q${match[1]}` as "q1" | "q2" | "q3",
+          choice: match[2].trim(),
+        });
+      }
     }
-  }
-  const ids = [...surveyTags.keys()];
-  const links = ids.length
-    ? await pageAll<{ friend_id: number; tag_id: number }>(
-        "liny_friend_tag", "friend_id,tag_id", (q) => q.in("tag_id", ids))
-    : [];
+    const ids = [...surveyTags.keys()];
+    const links = ids.length
+      ? await pageAll<{ friend_id: number; tag_id: number }>(
+          "liny_friend_tag", "friend_id,tag_id", (q) => q.in("tag_id", ids).order("friend_id").order("tag_id"))
+      : [];
+    const byFriend = new Map<number, FriendChoices>();
+    for (const link of links) {
+      const tag = surveyTags.get(link.tag_id);
+      if (!tag) continue;
+      const held = byFriend.get(link.friend_id) ?? { friendId: link.friend_id };
+      held[tag.question] = tag.choice;
+      byFriend.set(link.friend_id, held);
+    }
+    return [...byFriend.values()];
+  })();
 
-  const byFriend = new Map<number, FriendChoices>();
-  for (const link of links) {
-    const tag = surveyTags.get(link.tag_id);
-    if (!tag) continue;
-    const held = byFriend.get(link.friend_id) ?? { friendId: link.friend_id };
-    held[tag.question] = tag.choice;
-    byFriend.set(link.friend_id, held);
-  }
-
-  const [ecfLpRows, masterRows, blockRows, friendRows] = await Promise.all([
+  const [rawEvents, choices, ecfLpRows, masterRows, blockRows, friendRows] = await Promise.all([
+    pageAll<{ friend_id: number; scenario_name: string; event: string; occurred_at: string }>(
+      "liny_scenario_event", "friend_id,scenario_name,event,occurred_at", (q) => q.order("occurred_at")),
+    choicesPromise,
     fetchEcfLpAccessCv(),
     pageAll<{ identifier: string; message_pack: string | null }>(
-      "line_url_master", "identifier,message_pack"),
+      "line_url_master", "identifier,message_pack", (q) => q.order("identifier")),
     pageAll<{ friend_id: number; occurred_at: string }>(
-      "liny_friend_event", "friend_id,occurred_at", (q) => q.eq("event", "block")),
+      "liny_friend_event", "friend_id,occurred_at", (q) => q.eq("event", "block").order("occurred_at")),
     pageAll<{ friend_id: number; created_at: string; is_blocked: boolean }>(
-      "liny_friend", "friend_id,created_at,is_blocked"),
+      "liny_friend", "friend_id,created_at,is_blocked", (q) => q.order("friend_id")),
   ]);
+
+  return {
+    rawEvents,
+    choices,
+    ecfLpRows,
+    urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
+    blockRows,
+    friendRows,
+  };
+}
+
+async function loadRawLinyFlowSources(force = false): Promise<RawLinyFlowSources> {
+  if (!force && flowRawCache && flowRawCache.expires > Date.now()) {
+    return flowRawCache.value;
+  }
+  if (flowRawInFlight) return flowRawInFlight;
+  const request = fetchRawLinyFlowSources();
+  flowRawInFlight = request;
+  try {
+    const value = await request;
+    flowRawCache = { value, expires: Date.now() + CACHE_TTL_MS };
+    return value;
+  } finally {
+    flowRawInFlight = null;
+  }
+}
+
+export async function loadLinyFlowSources(range?: FlowDateRange): Promise<LinyFlowSources> {
+  const { rawEvents, choices, ecfLpRows, urlMaster, blockRows, friendRows } = await loadRawLinyFlowSources();
+  const events = rawEvents.filter((e) => isDateInRange(jstDateFromIso(e.occurred_at), range));
+
   const clicksByIdentifier: Record<string, number> = {};
   const cvByIdentifier: Record<string, number> = {};
   for (const row of ecfLpRows) {
@@ -168,10 +307,10 @@ export async function loadLinyFlowSources(range?: FlowDateRange): Promise<LinyFl
       .filter((e) => e.event === "started")
       .map((e) => ({ friendId: e.friend_id, scenarioName: e.scenario_name, startedAt: e.occurred_at })),
     accesses: [],
-    choices: [...byFriend.values()],
+    choices,
     clicksByIdentifier,
     cvByIdentifier,
-    urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
+    urlMaster,
     blocks: filteredBlocks.map((b) => ({ friendId: b.friend_id, blockedAt: b.occurred_at })),
     friends: filteredFriends.map((f) => ({
       friendId: f.friend_id, createdAt: f.created_at, isBlocked: f.is_blocked,

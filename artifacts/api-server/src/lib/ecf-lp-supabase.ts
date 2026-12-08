@@ -32,8 +32,13 @@ export interface EcfLpRow {
   source: "lp" | "legacy";
 }
 
-/** Supabaseは1回のリクエストで1000行までしか返さない。必ずページングする。 */
+/** Supabaseは1回のリクエストで1000行までしか返さない。並列ページングする。 */
 const PAGE = 1000;
+const PAGE_CONCURRENCY = 8;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+let ecfLpCache: { value: EcfLpRow[]; expires: number } | null = null;
+let ecfLpInFlight: Promise<EcfLpRow[]> | null = null;
 
 function client() {
   const url = process.env.SUPABASE_URL;
@@ -46,18 +51,46 @@ function client() {
 
 async function pageAll(table: string, columns: string): Promise<Record<string, unknown>[]> {
   const supabase = client();
-  const rows: Record<string, unknown>[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase.from(table).select(columns)
-      .order("ad_date", { ascending: true }).range(from, from + PAGE - 1);
-    if (error) {
-      logger.error({ error, table }, "Supabase ECforce LP read failed");
-      throw new Error(`${table} の読み取りに失敗しました: ${error.message}`);
-    }
-    const batch = (data ?? []) as unknown as Record<string, unknown>[];
-    rows.push(...batch);
-    if (batch.length < PAGE) return rows;
+  const { data: firstData, count, error: firstError } = await supabase
+    .from(table)
+    .select(columns, { count: "exact" })
+    .order("ad_date", { ascending: true })
+    .range(0, PAGE - 1);
+  if (firstError) {
+    logger.error({ error: firstError, table }, "Supabase ECforce LP read failed");
+    throw new Error(`${table} の読み取りに失敗しました: ${firstError.message}`);
   }
+  const firstBatch = (firstData ?? []) as unknown as Record<string, unknown>[];
+  if (firstBatch.length < PAGE || (count !== null && count <= PAGE)) {
+    return firstBatch;
+  }
+
+  const total = count ?? firstBatch.length;
+  const offsets: number[] = [];
+  for (let from = PAGE; from < total; from += PAGE) offsets.push(from);
+
+  const pages: Record<string, unknown>[][] = new Array(offsets.length);
+  for (let i = 0; i < offsets.length; i += PAGE_CONCURRENCY) {
+    const slice = offsets.slice(i, i + PAGE_CONCURRENCY);
+    const results = await Promise.all(
+      slice.map(async (from) => {
+        const { data, error } = await supabase
+          .from(table)
+          .select(columns)
+          .order("ad_date", { ascending: true })
+          .range(from, from + PAGE - 1);
+        if (error) {
+          logger.error({ error, table }, "Supabase ECforce LP read failed");
+          throw new Error(`${table} の読み取りに失敗しました: ${error.message}`);
+        }
+        return (data ?? []) as unknown as Record<string, unknown>[];
+      }),
+    );
+    results.forEach((batch, idx) => {
+      pages[i + idx] = batch;
+    });
+  }
+  return [firstBatch, ...pages].flat();
 }
 
 const int = (value: unknown): number => {
@@ -65,7 +98,7 @@ const int = (value: unknown): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-export async function fetchEcfLpAccessCv(): Promise<EcfLpRow[]> {
+async function fetchEcfLpAccessCvFresh(): Promise<EcfLpRow[]> {
   const [fresh, legacy] = await Promise.all([
     pageAll("ecf_lp_access_cv", "ad_url,ad_date,ad_url_group_name,access_count,cv_order,cv_payment"),
     pageAll("ecf_ad_access_cv", "ad_url,ad_date,access_count,cv_count"),
@@ -102,4 +135,20 @@ export async function fetchEcfLpAccessCv(): Promise<EcfLpRow[]> {
     { total: rows.length, fresh: fresh.length, legacy: legacy.length },
     "Fetched ECforce LP access/cv (merged)");
   return rows;
+}
+
+export async function fetchEcfLpAccessCv(force = false): Promise<EcfLpRow[]> {
+  if (!force && ecfLpCache && ecfLpCache.expires > Date.now()) {
+    return ecfLpCache.value;
+  }
+  if (ecfLpInFlight) return ecfLpInFlight;
+  const request = fetchEcfLpAccessCvFresh();
+  ecfLpInFlight = request;
+  try {
+    const value = await request;
+    ecfLpCache = { value, expires: Date.now() + CACHE_TTL_MS };
+    return value;
+  } finally {
+    ecfLpInFlight = null;
+  }
 }
