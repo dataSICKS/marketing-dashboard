@@ -24,14 +24,18 @@ export default function LineDiagnosisSummary() {
     timeZone: "Asia/Tokyo",
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
   }) : "";
+  const startedLabel = data?.scenarioStartedAt ? new Date(data.scenarioStartedAt).toLocaleString("ja-JP", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+  }) : "";
 
   return (
     <section className="flex flex-col gap-4 md:gap-5" data-testid="line-diagnosis-summary">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[11px] font-semibold tracking-[0.12em] text-amber-700">Q1 DIAGNOSIS / CURRENT SNAPSHOT</p>
-          <h2 className="mt-1 text-lg font-bold text-gray-900">診断回答状況 × 定期購入</h2>
-          <p className="mt-1 text-xs leading-5 text-gray-500">回答タグの有無で友だちを分け、購入計測との接続状況を並べて確認します。</p>
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-amber-700">DIAGNOSIS / SINCE SCENARIO START</p>
+          <h2 className="mt-1 text-lg font-bold text-gray-900">診断回答の有無 × 定期購入</h2>
+          <p className="mt-1 text-xs leading-5 text-gray-500">診断シナリオ開始以降に追加された友だちを診断回答の有無で分け、購入計測との接続状況を並べて確認します。</p>
         </div>
         <button
           type="button"
@@ -65,15 +69,17 @@ export default function LineDiagnosisSummary() {
             <section className="min-w-0 rounded-xl bg-white p-4 md:p-5" style={CARD} data-testid="card-line-diagnosis-population">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">Q1タグの現在状況</h3>
-                  <p className="mt-1 text-[11px] leading-5 text-gray-500">友だちマスターに存在するLiny友だちIDの人数</p>
+                  <h3 className="text-sm font-bold text-gray-900">診断回答の有無</h3>
+                  <p className="mt-1 text-[11px] leading-5 text-gray-500">
+                    {startedLabel ? `${startedLabel}（シナリオ開始）以降に追加された友だち` : "診断シナリオ開始以降に追加された友だち"}
+                  </p>
                 </div>
                 <div className="rounded-lg bg-amber-50 p-2 text-amber-700"><Users size={17} /></div>
               </div>
               {total === 0 ? (
                 <div className="mt-5 rounded-lg border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center" data-testid="line-diagnosis-no-friends">
-                  <p className="text-sm font-semibold text-gray-700">取り込み済みの友だちはありません</p>
-                  <p className="mt-1 text-xs text-gray-500">友だちデータが取り込まれると、Q1タグの状況を表示します。</p>
+                  <p className="text-sm font-semibold text-gray-700">対象の友だちはまだありません</p>
+                  <p className="mt-1 text-xs text-gray-500">診断シナリオ開始以降の友だちデータが取り込まれると、診断回答の有無を表示します。</p>
                 </div>
               ) : (
                 <>
@@ -81,17 +87,17 @@ export default function LineDiagnosisSummary() {
                     <span className="text-3xl font-bold tracking-tight text-gray-900 tabular-nums">{formatNumber(total)}</span>
                     <span className="pb-1 text-xs text-gray-500">友だち</span>
                   </div>
-                  <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-gray-100" aria-label="Q1タグ状況の人数比">
+                  <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-gray-100" aria-label="診断回答の有無の人数比">
                     <div className="transition-[width] duration-300" style={{ width: answeredWidth, background: YELLOW }} />
                     <div className="transition-[width] duration-300" style={{ width: unansweredWidth, background: "#CBD5E1" }} />
                   </div>
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <div className="rounded-lg bg-amber-50/70 p-3">
-                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600"><span className="h-2 w-2 rounded-full" style={{ background: YELLOW }} />現在Q1タグあり</div>
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600"><span className="h-2 w-2 rounded-full" style={{ background: YELLOW }} />診断回答あり</div>
                       <div className="mt-1.5 text-xl font-bold tabular-nums text-gray-900">{formatNumber(answered)}<span className="ml-1 text-xs font-normal text-gray-500">人</span></div>
                     </div>
                     <div className="rounded-lg bg-slate-50 p-3">
-                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600"><span className="h-2 w-2 rounded-full bg-slate-400" />現在Q1タグなし</div>
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-gray-600"><span className="h-2 w-2 rounded-full bg-slate-400" />診断回答なし</div>
                       <div className="mt-1.5 text-xl font-bold tabular-nums text-gray-900">{formatNumber(unanswered)}<span className="ml-1 text-xs font-normal text-gray-500">人</span></div>
                     </div>
                   </div>
@@ -99,7 +105,7 @@ export default function LineDiagnosisSummary() {
               )}
               {data.unmatchedAnswerFriends > 0 && (
                 <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900" data-testid="line-diagnosis-unmatched">
-                  友だちマスターに存在しない回答タグID：<strong className="tabular-nums">{formatNumber(data.unmatchedAnswerFriends)}人</strong>（上記の友だち比較には含みません）
+                  友だちマスターに存在しない診断回答ID：<strong className="tabular-nums">{formatNumber(data.unmatchedAnswerFriends)}人</strong>（上記の友だち比較には含みません）
                 </p>
               )}
             </section>
@@ -123,8 +129,8 @@ export default function LineDiagnosisSummary() {
                     </tr>
                   </thead>
                   <tbody className="text-gray-700">
-                    <ComparisonRow label="現在Q1タグあり" count={total > 0 ? answered : null} />
-                    <ComparisonRow label="現在Q1タグなし" count={total > 0 ? unanswered : null} />
+                    <ComparisonRow label="診断回答あり" count={total > 0 ? answered : null} />
+                    <ComparisonRow label="診断回答なし" count={total > 0 ? unanswered : null} />
                   </tbody>
                 </table>
               </div>
@@ -136,9 +142,8 @@ export default function LineDiagnosisSummary() {
           <section className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 md:px-5" data-testid="line-diagnosis-scope">
             <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-950"><Info size={13} />この比較の範囲</h3>
             <p className="mt-1.5 text-[11px] leading-5 text-amber-950/80">
-              「Q1タグなし」は、現在タグがない状態を示し、過去に未回答だったことを意味しません。現在のスナップショットであり、過去推移ではありません。
-              LINE友だちのユニークIDを集計し、ブロック済みの友だちも含みます。ほかのレポートの期間・経路フィルターとは独立しています。
-              購入結果は未連携のため表示しておらず、回答やタグと購入の因果関係も示しません。
+              診断シナリオ（SICKS提案用／アマギフ経由）を開始したタイミング{startedLabel ? `（${startedLabel}）` : ""}以降に追加されたLINE友だちを対象に、診断回答の有無をユニークIDで集計しています（ブロック済みを含む）。
+              ほかのレポートの期間・経路フィルターとは独立しています。購入結果は未連携のため表示していません。
             </p>
             <p className="mt-1 text-[11px] text-amber-950/70">データ取得日時：<span className="tabular-nums">{fetchedAt}</span>（日本時間／取得時刻であり、元データの同期時刻ではありません）</p>
           </section>

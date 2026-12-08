@@ -17,5 +17,6 @@ export interface LinyDiagnosisSummary {
   /** @minimum 0 */
   unmatchedAnswerFriends: number;
   subscriptionStatus: LinyDiagnosisSummarySubscriptionStatus;
+  scenarioStartedAt?: string | null;
   asOf: string;
 }

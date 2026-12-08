@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent, FlowDateRange } from "./liny-scenario-flow.js";
-import { isDateInRange, jstDateFromIso } from "./liny-scenario-flow.js";
+import { isDateInRange, jstDateFromIso, SCENARIO_NORMAL, SCENARIO_AMAGIFT } from "./liny-scenario-flow.js";
 import type { FriendRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
 import { fetchEcfLpAccessCv, type EcfLpRow } from "./ecf-lp-supabase.js";
@@ -107,6 +107,7 @@ type DiagnosisSummaryResult = {
   unansweredFriends: number;
   unmatchedAnswerFriends: number;
   subscriptionStatus: "not_connected";
+  scenarioStartedAt: string | null;
   asOf: string;
 };
 
@@ -115,30 +116,58 @@ let diagnosisInFlight: Promise<DiagnosisSummaryResult> | null = null;
 
 async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult> {
   const supabase = client();
-  const [tags, friendCountRes] = await Promise.all([
+  const [tags, startEventRes] = await Promise.all([
     pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name", (q) => q.order("tag_id")),
-    supabase.from("liny_friend").select("friend_id", { count: "exact", head: true }),
+    supabase
+      .from("liny_scenario_event")
+      .select("occurred_at")
+      .in("scenario_name", [SCENARIO_NORMAL, SCENARIO_AMAGIFT])
+      .eq("event", "started")
+      .order("occurred_at", { ascending: true })
+      .limit(1),
   ]);
-  if (friendCountRes.error || friendCountRes.count === null) {
-    logger.error({ error: friendCountRes.error }, "Supabase liny_friend count failed");
-    throw new Error(`liny_friend の件数取得に失敗しました: ${friendCountRes.error?.message ?? "count is null"}`);
+  if (startEventRes.error) {
+    logger.error({ error: startEventRes.error }, "Supabase liny_scenario_event start lookup failed");
+    throw new Error(`診断シナリオの開始日時取得に失敗しました: ${startEventRes.error.message}`);
   }
-  const totalFriends = friendCountRes.count;
+  const scenarioStartedAt = (startEventRes.data?.[0] as { occurred_at?: string } | undefined)?.occurred_at ?? null;
+  if (!scenarioStartedAt) {
+    return {
+      totalFriends: 0,
+      answeredFriends: 0,
+      unansweredFriends: 0,
+      unmatchedAnswerFriends: 0,
+      subscriptionStatus: "not_connected",
+      scenarioStartedAt: null,
+      asOf: new Date().toISOString(),
+    };
+  }
 
   const q1Ids = tags.filter((tag) => /^診断Q1[：:](.+)$/.test(tag.name.trim()))
     .map((tag) => tag.tag_id);
   // Missing tag definitions must not turn the entire population into "unanswered".
   if (!q1Ids.length) throw new Error("診断Q1のタグ定義が取得できませんでした");
 
-  const answers = await pageAll<{ friend_id: number }>(
-    "liny_friend_tag", "friend_id",
-    (q) => q.in("tag_id", q1Ids).order("friend_id"),
-  );
+  const [friendCountRes, answers] = await Promise.all([
+    supabase
+      .from("liny_friend")
+      .select("friend_id", { count: "exact", head: true })
+      .gte("created_at", scenarioStartedAt),
+    pageAll<{ friend_id: number }>(
+      "liny_friend_tag", "friend_id",
+      (q) => q.in("tag_id", q1Ids).order("friend_id"),
+    ),
+  ]);
+  if (friendCountRes.error || friendCountRes.count === null) {
+    logger.error({ error: friendCountRes.error }, "Supabase liny_friend count failed");
+    throw new Error(`liny_friend の件数取得に失敗しました: ${friendCountRes.error?.message ?? "count is null"}`);
+  }
+  const totalFriends = friendCountRes.count;
   const uniqueAnswerIds = [...new Set(answers.map((a) => a.friend_id))];
 
-  // Verify answered friend_ids exist in liny_friend in small chunks instead of downloading all 50k+ friends.
+  // Verify answered friend_ids exist in liny_friend and check created_at >= scenarioStartedAt.
   const CHUNK = 500;
-  const matchedIds = new Set<number>();
+  const existingFriends = new Map<number, string>();
   const chunks: number[][] = [];
   for (let i = 0; i < uniqueAnswerIds.length; i += CHUNK) {
     chunks.push(uniqueAnswerIds.slice(i, i + CHUNK));
@@ -147,27 +176,38 @@ async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult>
     chunks.map(async (chunk) => {
       const { data, error } = await supabase
         .from("liny_friend")
-        .select("friend_id")
+        .select("friend_id,created_at")
         .in("friend_id", chunk);
       if (error) {
         logger.error({ error }, "Supabase liny_friend lookup failed");
         throw new Error(`liny_friend の照合に失敗しました: ${error.message}`);
       }
-      return (data ?? []) as { friend_id: number }[];
+      return (data ?? []) as { friend_id: number; created_at: string }[];
     }),
   );
   for (const rows of chunkResults) {
-    for (const row of rows) matchedIds.add(row.friend_id);
+    for (const row of rows) existingFriends.set(row.friend_id, row.created_at);
   }
 
-  const answeredFriends = matchedIds.size;
-  const unmatchedAnswerFriends = uniqueAnswerIds.length - answeredFriends;
+  const startMs = Date.parse(scenarioStartedAt);
+  let answeredFriends = 0;
+  let unmatchedAnswerFriends = 0;
+  for (const id of uniqueAnswerIds) {
+    const createdAt = existingFriends.get(id);
+    if (!createdAt) {
+      unmatchedAnswerFriends += 1;
+    } else if (Date.parse(createdAt) >= startMs) {
+      answeredFriends += 1;
+    }
+  }
+
   return {
     totalFriends,
     answeredFriends,
     unansweredFriends: Math.max(0, totalFriends - answeredFriends),
     unmatchedAnswerFriends,
     subscriptionStatus: "not_connected",
+    scenarioStartedAt,
     asOf: new Date().toISOString(),
   };
 }

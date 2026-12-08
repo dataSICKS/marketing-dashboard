@@ -755,6 +755,7 @@ export const GetLinyDiagnosisSummaryResponse = zod.object({
     .number()
     .min(getLinyDiagnosisSummaryResponseUnmatchedAnswerFriendsMin),
   subscriptionStatus: zod.enum(["not_connected"]),
+  scenarioStartedAt: zod.string().nullish(),
   asOf: zod.string(),
 });
 

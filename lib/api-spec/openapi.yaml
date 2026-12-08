@@ -1497,6 +1497,7 @@ components:
         unansweredFriends: { type: integer, minimum: 0 }
         unmatchedAnswerFriends: { type: integer, minimum: 0 }
         subscriptionStatus: { type: string, enum: [not_connected] }
+        scenarioStartedAt: { type: string, nullable: true }
         asOf: { type: string }
 
     LinyScenarioFlowNode:
