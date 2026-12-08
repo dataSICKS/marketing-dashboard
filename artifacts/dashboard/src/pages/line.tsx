@@ -109,7 +109,7 @@ export default function LinePage() {
 
       <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-gray-200 bg-white px-4 md:px-8" aria-label="LINEレポート">
         {([
-          ["diagnosis", "診断回答 × 定期購入"],
+          ["diagnosis", "診断回答 × CV"],
           ["acquisition", "友だち・流入"],
           ["deliveries", "配信・メッセージパック"],
         ] as const).map(([tab, label]) => (

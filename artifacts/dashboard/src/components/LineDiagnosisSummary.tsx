@@ -6,6 +6,15 @@ import { formatNumber } from "@/lib/format";
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 const YELLOW = "#FBBF24";
 
+const pct = (value: number | null | undefined, digits = 1) =>
+  value === null || value === undefined ? "—" : `${(value * 100).toFixed(digits)}%`;
+const diffPt = (value: number | null | undefined) => {
+  if (value === null || value === undefined) return "—";
+  const pt = value * 100;
+  const sign = pt > 0 ? "+" : "";
+  return `${sign}${pt.toFixed(1)}pt`;
+};
+
 export default function LineDiagnosisSummary() {
   const query = useGetLinyDiagnosisSummary({
     query: {
@@ -34,8 +43,8 @@ export default function LineDiagnosisSummary() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-semibold tracking-[0.12em] text-amber-700">DIAGNOSIS / SINCE SCENARIO START</p>
-          <h2 className="mt-1 text-lg font-bold text-gray-900">診断回答の有無 × 定期購入</h2>
-          <p className="mt-1 text-xs leading-5 text-gray-500">診断シナリオ開始以降に追加された友だちを診断回答の有無で分け、購入計測との接続状況を並べて確認します。</p>
+          <h2 className="mt-1 text-lg font-bold text-gray-900">診断回答の有無 × CV</h2>
+          <p className="mt-1 text-xs leading-5 text-gray-500">診断シナリオ開始以降に追加された友だちを診断回答の有無で分け、ECforce受注ベースCVとCVRを比較します。</p>
         </div>
         <button
           type="button"
@@ -113,10 +122,10 @@ export default function LineDiagnosisSummary() {
             <section className="min-w-0 rounded-xl bg-white p-4 md:p-5" style={CARD} data-testid="card-line-diagnosis-subscription">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">定期購入との比較</h3>
-                  <p className="mt-1 text-[11px] leading-5 text-gray-500">購入者データは現在未連携です</p>
+                  <h3 className="text-sm font-bold text-gray-900">CVとの比較</h3>
+                  <p className="mt-1 text-[11px] leading-5 text-gray-500">診断シナリオと同じ定義（ECforce受注ベースCV）</p>
                 </div>
-                <span className="rounded-full border border-gray-200 bg-gray-50 px-2.5 py-1 text-[10px] font-semibold text-gray-500">未連携</span>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">受注ベース</span>
               </div>
               <div className="mt-4 overflow-x-auto rounded-lg border border-gray-100">
                 <table className="w-full min-w-[360px] text-xs" data-testid="table-line-diagnosis-comparison">
@@ -124,18 +133,23 @@ export default function LineDiagnosisSummary() {
                     <tr className="text-left">
                       <th className="px-3 py-2.5 font-medium">グループ</th>
                       <th className="px-3 py-2.5 text-right font-medium">対象人数</th>
-                      <th className="px-3 py-2.5 text-right font-medium">定期購入者</th>
+                      <th className="px-3 py-2.5 text-right font-medium">CV</th>
                       <th className="px-3 py-2.5 text-right font-medium">CVR</th>
                     </tr>
                   </thead>
                   <tbody className="text-gray-700">
-                    <ComparisonRow label="診断回答あり" count={total > 0 ? answered : null} />
-                    <ComparisonRow label="診断回答なし" count={total > 0 ? unanswered : null} />
+                    <ComparisonRow label="診断回答あり" count={total > 0 ? answered : null} cv={data.answeredCv} cvr={data.answeredCvr} />
+                    <ComparisonRow label="診断回答なし" count={total > 0 ? unanswered : null} cv={data.unansweredCv} cvr={data.unansweredCvr} />
                   </tbody>
                 </table>
               </div>
-              <p className="mt-3 text-[11px] leading-5 text-gray-500">CVR差分：<strong className="font-semibold text-gray-700">未連携</strong></p>
-              <p className="mt-2 text-[11px] leading-5 text-gray-500">連携後のCVRは「ユニークな購入確定者 ÷ 各グループの対象人数」。比較可能な観測期間は連携時に定義します。</p>
+              <p className="mt-3 text-[11px] leading-5 text-gray-500">
+                CVR差分（回答あり − 回答なし）：
+                <strong className={`ml-1 font-semibold tabular-nums ${data.cvrDiff !== null && data.cvrDiff > 0 ? "text-emerald-700" : data.cvrDiff !== null && data.cvrDiff < 0 ? "text-rose-700" : "text-gray-700"}`}>
+                  {diffPt(data.cvrDiff)}
+                </strong>
+              </p>
+              <p className="mt-2 text-[11px] leading-5 text-gray-500">CVR ＝ 各グループのCV ÷ 対象人数。診断シナリオ開始日以降のECforce LP受注ベースCVを集計しています。</p>
             </section>
           </div>
 
@@ -143,7 +157,7 @@ export default function LineDiagnosisSummary() {
             <h3 className="flex items-center gap-1.5 text-xs font-bold text-amber-950"><Info size={13} />この比較の範囲</h3>
             <p className="mt-1.5 text-[11px] leading-5 text-amber-950/80">
               診断シナリオ（SICKS提案用／アマギフ経由）を開始したタイミング{startedLabel ? `（${startedLabel}）` : ""}以降に追加されたLINE友だちを対象に、診断回答の有無をユニークIDで集計しています（ブロック済みを含む）。
-              ほかのレポートの期間・経路フィルターとは独立しています。購入結果は未連携のため表示していません。
+              CVは診断シナリオ画面と同じECforce LPデータ（受注ベース・開始日以降）を使い、診断シナリオURLのCVを「診断回答あり」、その他のLINE配信・リッチメニューURLのCVを「診断回答なし」として集計しています。
             </p>
             <p className="mt-1 text-[11px] text-amber-950/70">データ取得日時：<span className="tabular-nums">{fetchedAt}</span>（日本時間／取得時刻であり、元データの同期時刻ではありません）</p>
           </section>
@@ -153,13 +167,13 @@ export default function LineDiagnosisSummary() {
   );
 }
 
-function ComparisonRow({ label, count }: { label: string; count: number | null }) {
+function ComparisonRow({ label, count, cv, cvr }: { label: string; count: number | null; cv: number; cvr: number | null }) {
   return (
     <tr className="border-t border-gray-100">
       <th scope="row" className="px-3 py-3 text-left font-medium">{label}</th>
       <td className="px-3 py-3 text-right tabular-nums">{count === null ? "—" : `${formatNumber(count)}人`}</td>
-      <td className="px-3 py-3 text-right font-medium text-gray-500">未連携</td>
-      <td className="px-3 py-3 text-right font-medium text-gray-500">未連携</td>
+      <td className="px-3 py-3 text-right tabular-nums font-semibold text-gray-900">{formatNumber(cv)}件</td>
+      <td className="px-3 py-3 text-right tabular-nums font-semibold text-amber-800">{pct(cvr)}</td>
     </tr>
   );
 }

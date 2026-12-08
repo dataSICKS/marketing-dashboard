@@ -10,5 +10,6 @@ export type LinyDiagnosisSummarySubscriptionStatus =
   (typeof LinyDiagnosisSummarySubscriptionStatus)[keyof typeof LinyDiagnosisSummarySubscriptionStatus];
 
 export const LinyDiagnosisSummarySubscriptionStatus = {
+  connected: "connected",
   not_connected: "not_connected",
 } as const;

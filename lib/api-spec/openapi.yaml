@@ -1490,13 +1490,29 @@ components:
 
     LinyDiagnosisSummary:
       type: object
-      required: [totalFriends, answeredFriends, unansweredFriends, unmatchedAnswerFriends, subscriptionStatus, asOf]
+      required:
+        - totalFriends
+        - answeredFriends
+        - unansweredFriends
+        - unmatchedAnswerFriends
+        - answeredCv
+        - unansweredCv
+        - answeredCvr
+        - unansweredCvr
+        - cvrDiff
+        - subscriptionStatus
+        - asOf
       properties:
         totalFriends: { type: integer, minimum: 0 }
         answeredFriends: { type: integer, minimum: 0 }
         unansweredFriends: { type: integer, minimum: 0 }
         unmatchedAnswerFriends: { type: integer, minimum: 0 }
-        subscriptionStatus: { type: string, enum: [not_connected] }
+        answeredCv: { type: integer, minimum: 0 }
+        unansweredCv: { type: integer, minimum: 0 }
+        answeredCvr: { type: number, nullable: true }
+        unansweredCvr: { type: number, nullable: true }
+        cvrDiff: { type: number, nullable: true }
+        subscriptionStatus: { type: string, enum: [connected, not_connected] }
         scenarioStartedAt: { type: string, nullable: true }
         asOf: { type: string }
 

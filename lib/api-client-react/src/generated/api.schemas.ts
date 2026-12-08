@@ -110,6 +110,7 @@ export type LinyDiagnosisSummarySubscriptionStatus =
   (typeof LinyDiagnosisSummarySubscriptionStatus)[keyof typeof LinyDiagnosisSummarySubscriptionStatus];
 
 export const LinyDiagnosisSummarySubscriptionStatus = {
+  connected: "connected",
   not_connected: "not_connected",
 } as const;
 
@@ -122,6 +123,13 @@ export interface LinyDiagnosisSummary {
   unansweredFriends: number;
   /** @minimum 0 */
   unmatchedAnswerFriends: number;
+  /** @minimum 0 */
+  answeredCv: number;
+  /** @minimum 0 */
+  unansweredCv: number;
+  answeredCvr: number | null;
+  unansweredCvr: number | null;
+  cvrDiff: number | null;
   subscriptionStatus: LinyDiagnosisSummarySubscriptionStatus;
   scenarioStartedAt?: string | null;
   asOf: string;

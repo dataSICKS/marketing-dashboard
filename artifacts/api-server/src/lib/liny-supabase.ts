@@ -106,7 +106,12 @@ type DiagnosisSummaryResult = {
   answeredFriends: number;
   unansweredFriends: number;
   unmatchedAnswerFriends: number;
-  subscriptionStatus: "not_connected";
+  answeredCv: number;
+  unansweredCv: number;
+  answeredCvr: number | null;
+  unansweredCvr: number | null;
+  cvrDiff: number | null;
+  subscriptionStatus: "connected" | "not_connected";
   scenarioStartedAt: string | null;
   asOf: string;
 };
@@ -116,7 +121,7 @@ let diagnosisInFlight: Promise<DiagnosisSummaryResult> | null = null;
 
 async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult> {
   const supabase = client();
-  const [tags, startEventRes] = await Promise.all([
+  const [tags, startEventRes, ecfLpRows, masterRows] = await Promise.all([
     pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name", (q) => q.order("tag_id")),
     supabase
       .from("liny_scenario_event")
@@ -125,6 +130,8 @@ async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult>
       .eq("event", "started")
       .order("occurred_at", { ascending: true })
       .limit(1),
+    fetchEcfLpAccessCv(),
+    pageAll<{ identifier: string }>("line_url_master", "identifier", (q) => q.order("identifier")),
   ]);
   if (startEventRes.error) {
     logger.error({ error: startEventRes.error }, "Supabase liny_scenario_event start lookup failed");
@@ -137,7 +144,12 @@ async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult>
       answeredFriends: 0,
       unansweredFriends: 0,
       unmatchedAnswerFriends: 0,
-      subscriptionStatus: "not_connected",
+      answeredCv: 0,
+      unansweredCv: 0,
+      answeredCvr: null,
+      unansweredCvr: null,
+      cvrDiff: null,
+      subscriptionStatus: "connected",
       scenarioStartedAt: null,
       asOf: new Date().toISOString(),
     };
@@ -200,13 +212,38 @@ async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult>
       answeredFriends += 1;
     }
   }
+  const unansweredFriends = Math.max(0, totalFriends - answeredFriends);
+
+  // Count ECforce LP order-based CV (same definition as 診断シナリオ) from the scenario start date onward.
+  const startDateJst = jstDateFromIso(scenarioStartedAt);
+  const lineMasterIds = new Set(masterRows.map((m) => m.identifier));
+  let answeredCv = 0;
+  let unansweredCv = 0;
+  for (const row of ecfLpRows) {
+    if (startDateJst && row.adDate < startDateJst) continue;
+    const isLineUrl = lineMasterIds.has(row.adUrl) || /LINE/.test(row.adUrlGroupName ?? "");
+    if (!isLineUrl) continue;
+    if (row.adUrl.toLowerCase().includes("shindan")) {
+      answeredCv += row.cvOrder;
+    } else {
+      unansweredCv += row.cvOrder;
+    }
+  }
+  const answeredCvr = answeredFriends > 0 ? answeredCv / answeredFriends : null;
+  const unansweredCvr = unansweredFriends > 0 ? unansweredCv / unansweredFriends : null;
+  const cvrDiff = answeredCvr !== null && unansweredCvr !== null ? answeredCvr - unansweredCvr : null;
 
   return {
     totalFriends,
     answeredFriends,
-    unansweredFriends: Math.max(0, totalFriends - answeredFriends),
+    unansweredFriends,
     unmatchedAnswerFriends,
-    subscriptionStatus: "not_connected",
+    answeredCv,
+    unansweredCv,
+    answeredCvr,
+    unansweredCvr,
+    cvrDiff,
+    subscriptionStatus: "connected",
     scenarioStartedAt,
     asOf: new Date().toISOString(),
   };

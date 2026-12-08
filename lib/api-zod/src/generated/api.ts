@@ -741,6 +741,10 @@ export const getLinyDiagnosisSummaryResponseUnansweredFriendsMin = 0;
 
 export const getLinyDiagnosisSummaryResponseUnmatchedAnswerFriendsMin = 0;
 
+export const getLinyDiagnosisSummaryResponseAnsweredCvMin = 0;
+
+export const getLinyDiagnosisSummaryResponseUnansweredCvMin = 0;
+
 export const GetLinyDiagnosisSummaryResponse = zod.object({
   totalFriends: zod
     .number()
@@ -754,7 +758,14 @@ export const GetLinyDiagnosisSummaryResponse = zod.object({
   unmatchedAnswerFriends: zod
     .number()
     .min(getLinyDiagnosisSummaryResponseUnmatchedAnswerFriendsMin),
-  subscriptionStatus: zod.enum(["not_connected"]),
+  answeredCv: zod.number().min(getLinyDiagnosisSummaryResponseAnsweredCvMin),
+  unansweredCv: zod
+    .number()
+    .min(getLinyDiagnosisSummaryResponseUnansweredCvMin),
+  answeredCvr: zod.number().nullable(),
+  unansweredCvr: zod.number().nullable(),
+  cvrDiff: zod.number().nullable(),
+  subscriptionStatus: zod.enum(["connected", "not_connected"]),
   scenarioStartedAt: zod.string().nullish(),
   asOf: zod.string(),
 });
