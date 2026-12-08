@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent, FlowDateRange } from "./liny-scenario-flow.js";
 import { isDateInRange, jstDateFromIso, SCENARIO_NORMAL, SCENARIO_AMAGIFT } from "./liny-scenario-flow.js";
-import type { FriendRow } from "./liny-tag-cv.js";
+import type { FriendRow, TagEventRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
 import { fetchEcfLpAccessCv, type EcfLpRow } from "./ecf-lp-supabase.js";
 
@@ -281,6 +281,7 @@ let flowRawInFlight: Promise<RawLinyFlowSources> | null = null;
 export function clearLinyFlowCache(): void {
   flowRawCache = null;
   diagnosisCache = null;
+  cvCohortsCache.clear();
 }
 
 async function fetchRawLinyFlowSources(): Promise<RawLinyFlowSources> {
@@ -399,4 +400,78 @@ export async function loadLinyFlowSources(range?: FlowDateRange): Promise<LinyFl
       })
       .sort((a, b) => b.count - a.count),
   };
+}
+
+export interface LinyCvCohortSources {
+  cvTag: { tagId: number | null; name: string; totalEvents: number };
+  friends: FriendRow[];
+  events: TagEventRow[];
+}
+
+const CV_TAG_NAME = "購入完了";
+const cvCohortsCache = new Map<string, { value: LinyCvCohortSources; expires: number }>();
+const cvCohortsInFlight = new Map<string, Promise<LinyCvCohortSources>>();
+
+async function fetchLinyCvCohortSourcesFresh(range?: FlowDateRange): Promise<LinyCvCohortSources> {
+  const fromIso = range?.dateFrom ? `${range.dateFrom}T00:00:00+09:00` : undefined;
+  const toIso = range?.dateTo ? `${range.dateTo}T23:59:59.999+09:00` : undefined;
+
+  const [tags, friendRows] = await Promise.all([
+    pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name", (q) => q.order("tag_id")),
+    pageAll<{ friend_id: number; created_at: string; is_blocked: boolean }>(
+      "liny_friend",
+      "friend_id,created_at,is_blocked",
+      (q) => {
+        let next = q;
+        if (fromIso) next = next.gte("created_at", fromIso);
+        if (toIso) next = next.lte("created_at", toIso);
+        return next.order("friend_id");
+      },
+    ),
+  ]);
+
+  const cvTagRow = tags.find((t) => t.name.trim() === CV_TAG_NAME) ?? null;
+  const rawEvents = cvTagRow
+    ? await pageAll<{ friend_id: number; tag_id: number; attached_at: string }>(
+        "liny_tag_event",
+        "friend_id,tag_id,attached_at",
+        (q) => q.eq("tag_id", cvTagRow.tag_id).order("friend_id"),
+      )
+    : [];
+
+  return {
+    cvTag: {
+      tagId: cvTagRow ? cvTagRow.tag_id : null,
+      name: cvTagRow ? cvTagRow.name.trim() : CV_TAG_NAME,
+      totalEvents: rawEvents.length,
+    },
+    friends: friendRows.map((f) => ({
+      friendId: f.friend_id,
+      createdAt: f.created_at,
+      isBlocked: f.is_blocked,
+    })),
+    events: rawEvents.map((e) => ({
+      friendId: e.friend_id,
+      tagId: e.tag_id,
+      attachedAt: e.attached_at,
+    })),
+  };
+}
+
+export async function loadLinyCvCohortSources(range?: FlowDateRange): Promise<LinyCvCohortSources> {
+  const key = `${range?.dateFrom ?? ""}|${range?.dateTo ?? ""}`;
+  const cached = cvCohortsCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  const inflight = cvCohortsInFlight.get(key);
+  if (inflight) return inflight;
+
+  const request = fetchLinyCvCohortSourcesFresh(range);
+  cvCohortsInFlight.set(key, request);
+  try {
+    const value = await request;
+    cvCohortsCache.set(key, { value, expires: Date.now() + CACHE_TTL_MS });
+    return value;
+  } finally {
+    cvCohortsInFlight.delete(key);
+  }
 }

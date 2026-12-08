@@ -731,6 +731,79 @@ export const GetLineDeliveriesResponse = zod.object({
 });
 
 /**
+ * @summary 友だち追加日・人数別のCVコホート分析（購入完了タグ基準）
+ */
+export const getLinyCvCohortsQueryGrainDefault = `day`;
+
+export const GetLinyCvCohortsQueryParams = zod.object({
+  grain: zod
+    .enum(["day", "week", "month"])
+    .default(getLinyCvCohortsQueryGrainDefault),
+  dateFrom: zod.coerce
+    .string()
+    .optional()
+    .describe("友だち追加日の開始日（YYYY-MM-DD・JST・両端含む）"),
+  dateTo: zod.coerce
+    .string()
+    .optional()
+    .describe("友だち追加日の終了日（YYYY-MM-DD・JST・両端含む）"),
+});
+
+export const getLinyCvCohortsResponseCvTagTotalEventsMin = 0;
+
+export const getLinyCvCohortsResponseSummaryTotalFriendsMin = 0;
+
+export const getLinyCvCohortsResponseSummaryTotalCvMin = 0;
+
+export const getLinyCvCohortsResponseRowsItemFriendsMin = 0;
+
+export const getLinyCvCohortsResponseRowsItemTotalCvMin = 0;
+
+export const getLinyCvCohortsResponseRowsItemWindowsItemMaturedMin = 0;
+
+export const getLinyCvCohortsResponseRowsItemWindowsItemConvertedMin = 0;
+
+export const GetLinyCvCohortsResponse = zod.object({
+  grain: zod.enum(["day", "week", "month"]),
+  cvTag: zod.object({
+    tagId: zod.number().nullable(),
+    name: zod.string(),
+    totalEvents: zod.number().min(getLinyCvCohortsResponseCvTagTotalEventsMin),
+  }),
+  summary: zod.object({
+    totalFriends: zod
+      .number()
+      .min(getLinyCvCohortsResponseSummaryTotalFriendsMin),
+    totalCv: zod.number().min(getLinyCvCohortsResponseSummaryTotalCvMin),
+    totalCvr: zod.number().nullable(),
+    day7Cvr: zod.number().nullable(),
+    day30Cvr: zod.number().nullable(),
+  }),
+  rows: zod.array(
+    zod.object({
+      cohort: zod.string(),
+      friends: zod.number().min(getLinyCvCohortsResponseRowsItemFriendsMin),
+      totalCv: zod.number().min(getLinyCvCohortsResponseRowsItemTotalCvMin),
+      totalCvr: zod.number().nullable(),
+      windows: zod.array(
+        zod.object({
+          days: zod.number(),
+          matured: zod
+            .number()
+            .min(getLinyCvCohortsResponseRowsItemWindowsItemMaturedMin),
+          converted: zod
+            .number()
+            .min(getLinyCvCohortsResponseRowsItemWindowsItemConvertedMin),
+          cvr: zod.number().nullable(),
+          complete: zod.boolean(),
+        }),
+      ),
+    }),
+  ),
+  asOf: zod.string(),
+});
+
+/**
  * @summary Current friend snapshot grouped by Q1 tag presence; subscription outcomes are not linked
  */
 export const getLinyDiagnosisSummaryResponseTotalFriendsMin = 0;

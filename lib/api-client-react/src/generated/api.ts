@@ -45,6 +45,7 @@ import type {
   GetEfoFiltersParams,
   GetLineDataParams,
   GetLineDeliveriesParams,
+  GetLinyCvCohortsParams,
   GetLinyScenarioFlowParams,
   GetLtvDataParams,
   GetLtvFiltersParams,
@@ -59,6 +60,7 @@ import type {
   LineDataResponse,
   LineDeliveriesResponse,
   LineSyncResult,
+  LinyCvCohortsResponse,
   LinyDiagnosisSummary,
   LinyScenarioFlowResponse,
   LogoutInput,
@@ -1554,6 +1556,103 @@ export function useGetLineDeliveries<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getGetLineDeliveriesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+export const getGetLinyCvCohortsUrl = (params?: GetLinyCvCohortsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/liny/cv-cohorts?${stringifiedParams}`
+    : `/api/liny/cv-cohorts`;
+};
+
+/**
+ * @summary 友だち追加日・人数別のCVコホート分析（購入完了タグ基準）
+ */
+export const getLinyCvCohorts = async (
+  params?: GetLinyCvCohortsParams,
+  options?: RequestInit,
+): Promise<LinyCvCohortsResponse> => {
+  return customFetch<LinyCvCohortsResponse>(getGetLinyCvCohortsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetLinyCvCohortsQueryKey = (
+  params?: GetLinyCvCohortsParams,
+) => {
+  return [`/api/liny/cv-cohorts`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetLinyCvCohortsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getLinyCvCohorts>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: GetLinyCvCohortsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLinyCvCohorts>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetLinyCvCohortsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getLinyCvCohorts>>
+  > = ({ signal }) => getLinyCvCohorts(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getLinyCvCohorts>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetLinyCvCohortsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getLinyCvCohorts>>
+>;
+export type GetLinyCvCohortsQueryError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary 友だち追加日・人数別のCVコホート分析（購入完了タグ基準）
+ */
+
+export function useGetLinyCvCohorts<
+  TData = Awaited<ReturnType<typeof getLinyCvCohorts>>,
+  TError = ErrorType<ErrorResponse>,
+>(
+  params?: GetLinyCvCohortsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getLinyCvCohorts>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetLinyCvCohortsQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

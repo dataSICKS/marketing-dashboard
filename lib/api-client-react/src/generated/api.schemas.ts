@@ -135,6 +135,60 @@ export interface LinyDiagnosisSummary {
   asOf: string;
 }
 
+export interface LinyCvCohortWindow {
+  days: number;
+  /** @minimum 0 */
+  matured: number;
+  /** @minimum 0 */
+  converted: number;
+  cvr: number | null;
+  complete: boolean;
+}
+
+export interface LinyCvCohortRow {
+  cohort: string;
+  /** @minimum 0 */
+  friends: number;
+  /** @minimum 0 */
+  totalCv: number;
+  totalCvr: number | null;
+  windows: LinyCvCohortWindow[];
+}
+
+export type LinyCvCohortsResponseGrain =
+  (typeof LinyCvCohortsResponseGrain)[keyof typeof LinyCvCohortsResponseGrain];
+
+export const LinyCvCohortsResponseGrain = {
+  day: "day",
+  week: "week",
+  month: "month",
+} as const;
+
+export type LinyCvCohortsResponseCvTag = {
+  tagId: number | null;
+  name: string;
+  /** @minimum 0 */
+  totalEvents: number;
+};
+
+export type LinyCvCohortsResponseSummary = {
+  /** @minimum 0 */
+  totalFriends: number;
+  /** @minimum 0 */
+  totalCv: number;
+  totalCvr: number | null;
+  day7Cvr: number | null;
+  day30Cvr: number | null;
+};
+
+export interface LinyCvCohortsResponse {
+  grain: LinyCvCohortsResponseGrain;
+  cvTag: LinyCvCohortsResponseCvTag;
+  summary: LinyCvCohortsResponseSummary;
+  rows: LinyCvCohortRow[];
+  asOf: string;
+}
+
 export type LinyScenarioFlowNodeRoute =
   (typeof LinyScenarioFlowNodeRoute)[keyof typeof LinyScenarioFlowNodeRoute];
 
@@ -1751,6 +1805,27 @@ export type GetLineDeliveriesParams = {
   dateFrom?: string;
   dateTo?: string;
 };
+
+export type GetLinyCvCohortsParams = {
+  grain?: GetLinyCvCohortsGrain;
+  /**
+   * 友だち追加日の開始日（YYYY-MM-DD・JST・両端含む）
+   */
+  dateFrom?: string;
+  /**
+   * 友だち追加日の終了日（YYYY-MM-DD・JST・両端含む）
+   */
+  dateTo?: string;
+};
+
+export type GetLinyCvCohortsGrain =
+  (typeof GetLinyCvCohortsGrain)[keyof typeof GetLinyCvCohortsGrain];
+
+export const GetLinyCvCohortsGrain = {
+  day: "day",
+  week: "week",
+  month: "month",
+} as const;
 
 export type GetLinyScenarioFlowParams = {
   /**

@@ -3,8 +3,10 @@ import {
   GetLinyScenarioFlowQueryParams,
   GetLinyScenarioFlowResponse,
   GetLinyDiagnosisSummaryResponse,
+  GetLinyCvCohortsQueryParams,
+  GetLinyCvCohortsResponse,
 } from "@workspace/api-zod";
-import { loadLinyFlowSources, loadLinyDiagnosisSummary } from "../lib/liny-supabase.js";
+import { loadLinyFlowSources, loadLinyDiagnosisSummary, loadLinyCvCohortSources } from "../lib/liny-supabase.js";
 import {
   flowMetrics,
   routeDays,
@@ -14,6 +16,7 @@ import {
   effectiveAsOfForRange,
 } from "../lib/liny-scenario-flow.js";
 import { blockCohorts } from "../lib/liny-tag-cv.js";
+import { buildCvCohorts, CV_COHORT_WINDOWS } from "../lib/liny-cv-cohorts.js";
 import { logger } from "../lib/logger.js";
 
 const router: IRouter = Router();
@@ -24,6 +27,45 @@ router.get("/liny/diagnosis-summary", async (req, res): Promise<void> => {
   } catch (error) {
     req.log.error({ error }, "liny diagnosis summary failed");
     res.status(503).json({ error: "診断回答の集計を取得できませんでした" });
+  }
+});
+
+router.get("/liny/cv-cohorts", async (req, res): Promise<void> => {
+  const parsed = GetLinyCvCohortsQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "コホート集計の条件が不正です" });
+    return;
+  }
+  const grain = parsed.data.grain ?? "day";
+  const dateFrom = parsed.data.dateFrom?.trim() || undefined;
+  const dateTo = parsed.data.dateTo?.trim() || undefined;
+  if ((dateFrom && !isIsoDate(dateFrom)) || (dateTo && !isIsoDate(dateTo))) {
+    res.status(400).json({ error: "日付は YYYY-MM-DD 形式で指定してください" });
+    return;
+  }
+  if (dateFrom && dateTo && dateFrom > dateTo) {
+    res.status(400).json({ error: "期間の開始日が終了日より後です" });
+    return;
+  }
+
+  try {
+    const sources = await loadLinyCvCohortSources({ dateFrom, dateTo });
+    const asOf = new Date().toISOString();
+    const { rows, summary } = buildCvCohorts(sources.friends, sources.events, sources.cvTag.tagId, {
+      grain,
+      windows: CV_COHORT_WINDOWS,
+      asOf,
+    });
+    res.json(GetLinyCvCohortsResponse.parse({
+      grain,
+      cvTag: sources.cvTag,
+      summary,
+      rows,
+      asOf,
+    }));
+  } catch (error) {
+    req.log.error({ error }, "liny cv cohorts failed");
+    res.status(503).json({ error: error instanceof Error ? error.message : "コホート集計を取得できませんでした" });
   }
 });
 

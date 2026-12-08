@@ -473,6 +473,51 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /liny/cv-cohorts:
+    get:
+      operationId: getLinyCvCohorts
+      tags: [line]
+      summary: 友だち追加日・人数別のCVコホート分析（購入完了タグ基準）
+      parameters:
+        - name: grain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [day, week, month]
+            default: day
+        - name: dateFrom
+          in: query
+          required: false
+          description: 友だち追加日の開始日（YYYY-MM-DD・JST・両端含む）
+          schema:
+            type: string
+        - name: dateTo
+          in: query
+          required: false
+          description: 友だち追加日の終了日（YYYY-MM-DD・JST・両端含む）
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 友だち追加コホート別CV集計
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinyCvCohortsResponse"
+        "400":
+          description: クエリパラメータ不正
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: データ取得エラー
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /liny/diagnosis-summary:
     get:
       operationId: getLinyDiagnosisSummary
@@ -1514,6 +1559,54 @@ components:
         cvrDiff: { type: number, nullable: true }
         subscriptionStatus: { type: string, enum: [connected, not_connected] }
         scenarioStartedAt: { type: string, nullable: true }
+        asOf: { type: string }
+
+    LinyCvCohortWindow:
+      type: object
+      required: [days, matured, converted, cvr, complete]
+      properties:
+        days: { type: integer }
+        matured: { type: integer, minimum: 0 }
+        converted: { type: integer, minimum: 0 }
+        cvr: { type: number, nullable: true }
+        complete: { type: boolean }
+
+    LinyCvCohortRow:
+      type: object
+      required: [cohort, friends, totalCv, totalCvr, windows]
+      properties:
+        cohort: { type: string }
+        friends: { type: integer, minimum: 0 }
+        totalCv: { type: integer, minimum: 0 }
+        totalCvr: { type: number, nullable: true }
+        windows:
+          type: array
+          items: { $ref: "#/components/schemas/LinyCvCohortWindow" }
+
+    LinyCvCohortsResponse:
+      type: object
+      required: [grain, cvTag, summary, rows, asOf]
+      properties:
+        grain: { type: string, enum: [day, week, month] }
+        cvTag:
+          type: object
+          required: [tagId, name, totalEvents]
+          properties:
+            tagId: { type: integer, nullable: true }
+            name: { type: string }
+            totalEvents: { type: integer, minimum: 0 }
+        summary:
+          type: object
+          required: [totalFriends, totalCv, totalCvr, day7Cvr, day30Cvr]
+          properties:
+            totalFriends: { type: integer, minimum: 0 }
+            totalCv: { type: integer, minimum: 0 }
+            totalCvr: { type: number, nullable: true }
+            day7Cvr: { type: number, nullable: true }
+            day30Cvr: { type: number, nullable: true }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/LinyCvCohortRow" }
         asOf: { type: string }
 
     LinyScenarioFlowNode:
