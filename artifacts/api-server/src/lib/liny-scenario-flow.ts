@@ -18,10 +18,18 @@
  */
 import type { ShindanBranch } from "./liny-scenario.ts";
 
+export const SCENARIO_PREFIX = "SICKS提案用";
 export const SCENARIO_NORMAL = "SICKS提案用";
 export const SCENARIO_AMAGIFT = "SICKS提案用（アマギフ経由）";
 
-export type FlowRoute = "normal" | "amagift";
+export type FlowRoute = "normal" | "amagift" | "other";
+
+export function classifyScenarioRoute(scenarioName: string): FlowRoute | null {
+  if (scenarioName === SCENARIO_NORMAL) return "normal";
+  if (scenarioName === SCENARIO_AMAGIFT) return "amagift";
+  if (scenarioName.startsWith(SCENARIO_PREFIX)) return "other";
+  return null;
+}
 
 export interface FlowNode {
   id: string;
@@ -122,8 +130,9 @@ export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentif
     }
     if (branch === "all") {
       const ok = push(`normal-d${day}`, row.identifier);
-      // アマギフ経路にも同じ工程があるなら同じURLを使っている
+      // アマギフ経路・その他経路にも同じ工程があるなら同じURLを使っている
       push(`amagift-d${day}`, row.identifier);
+      push(`other-d${day}`, row.identifier);
       if (!ok) unmatched.push(row.identifier);
       continue;
     }
@@ -131,7 +140,9 @@ export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentif
     const question = branch === "result" ? "q1" : branch;
     const choice = CONTENT_TO_CHOICE[question][content];
     const index = choice ? BRANCH_CHOICES[question].indexOf(choice) : -1;
-    if (index < 0 || !push(`normal-d${day}-${question}-${index + 1}`, row.identifier)) {
+    const ok = index >= 0 && push(`normal-d${day}-${question}-${index + 1}`, row.identifier);
+    if (ok) push(`other-d${day}-${question}-${index + 1}`, row.identifier);
+    if (!ok) {
       unmatched.push(row.identifier);
     }
   }
@@ -166,24 +177,26 @@ const AMAGIFT_DAY0: StepSpec = { day: 0, branch: "all", label: "あいさつ・�
 
 function buildNodes(): FlowNode[] {
   const nodes: FlowNode[] = [];
-  for (const step of STEPS) {
-    if (step.branch === "all") {
-      nodes.push({ id: `normal-d${step.day}`, day: step.day, route: "normal", branch: "all", label: step.label, column: 1.5 });
-      continue;
-    }
-    const choices = BRANCH_CHOICES[step.branch];
-    choices.forEach((choice, index) => {
-      nodes.push({
-        id: `normal-d${step.day}-${step.branch}-${index + 1}`,
-        day: step.day,
-        route: "normal",
-        branch: step.branch,
-        choice,
-        // Day0は診断結果タイプの名前で見せる。分岐の根拠はQ1で同じ。
-        label: step.day === 0 ? RESULT_TYPES[index] : `${step.label}（${choice}）`,
-        column: index,
+  for (const route of ["normal", "other"] as const) {
+    for (const step of STEPS) {
+      if (step.branch === "all") {
+        nodes.push({ id: `${route}-d${step.day}`, day: step.day, route, branch: "all", label: step.label, column: 1.5 });
+        continue;
+      }
+      const choices = BRANCH_CHOICES[step.branch];
+      choices.forEach((choice, index) => {
+        nodes.push({
+          id: `${route}-d${step.day}-${step.branch}-${index + 1}`,
+          day: step.day,
+          route,
+          branch: step.branch,
+          choice,
+          // Day0は診断結果タイプの名前で見せる。分岐の根拠はQ1で同じ。
+          label: step.day === 0 ? RESULT_TYPES[index] : `${step.label}（${choice}）`,
+          column: index,
+        });
       });
-    });
+    }
   }
   nodes.push({ ...AMAGIFT_DAY0, id: "amagift-d0", route: "amagift", column: 1.5 });
   for (const step of STEPS) {
@@ -325,12 +338,12 @@ export function routeSummaries(
   choices: readonly FriendChoices[],
 ): RouteSummary[] {
   const answered = new Set(choices.filter((c) => c.q1).map((c) => c.friendId));
-  const byRoute: Record<FlowRoute, Set<number>> = { normal: new Set(), amagift: new Set() };
+  const byRoute: Record<FlowRoute, Set<number>> = { normal: new Set(), amagift: new Set(), other: new Set() };
   for (const start of starts) {
-    if (start.scenarioName === SCENARIO_NORMAL) byRoute.normal.add(start.friendId);
-    else if (start.scenarioName === SCENARIO_AMAGIFT) byRoute.amagift.add(start.friendId);
+    const route = classifyScenarioRoute(start.scenarioName);
+    if (route) byRoute[route].add(start.friendId);
   }
-  return (["normal", "amagift"] as const).map((route) => {
+  return (["normal", "amagift", "other"] as const).map((route) => {
     const members = byRoute[route];
     // アマギフ経路は診断に入らないので分岐の概念が無い
     const branched = route === "amagift"
@@ -362,20 +375,23 @@ export function flowMetrics(options: {
   const limit = Date.parse(asOf);
   const choiceOf = new Map(choices.map((c) => [c.friendId, c]));
 
-  // シナリオ開始は1人1回にする（同じシナリオに入り直した場合は最初を使う）
+  // シナリオ開始は経路ごとに1人1回にする（同じ経路に複数回入った場合は最初を使う）
   const firstStart = new Map<string, number>();
   for (const start of starts) {
-    const key = `${start.friendId}:${start.scenarioName}`;
+    const route = classifyScenarioRoute(start.scenarioName);
+    if (!route) continue;
+    const key = `${start.friendId}:${route}`;
     const at = Date.parse(start.startedAt);
     if (Number.isNaN(at)) continue;
     const held = firstStart.get(key);
     if (held === undefined || at < held) firstStart.set(key, at);
   }
-  const byRoute: Record<FlowRoute, { friendId: number; startedAt: number }[]> = { normal: [], amagift: [] };
+  const byRoute: Record<FlowRoute, { friendId: number; startedAt: number }[]> = { normal: [], amagift: [], other: [] };
   for (const [key, at] of firstStart) {
-    const [friendId, name] = [Number(key.split(":")[0]), key.slice(key.indexOf(":") + 1)];
-    if (name === SCENARIO_NORMAL) byRoute.normal.push({ friendId, startedAt: at });
-    else if (name === SCENARIO_AMAGIFT) byRoute.amagift.push({ friendId, startedAt: at });
+    const sep = key.indexOf(":");
+    const friendId = Number(key.slice(0, sep));
+    const route = key.slice(sep + 1) as FlowRoute;
+    byRoute[route].push({ friendId, startedAt: at });
   }
 
   // 同じ友だちが複数回ブロックしていても最初だけ使う（離脱は1回と数える）
@@ -387,8 +403,8 @@ export function flowMetrics(options: {
     if (held === undefined || at < held) firstBlock.set(block.friendId, at);
   }
   // 工程の窓の上端 = 次の工程のDay。最後の工程は上限なし
-  const nextDayOf: Record<FlowRoute, Map<number, number>> = { normal: new Map(), amagift: new Map() };
-  for (const route of ["normal", "amagift"] as const) {
+  const nextDayOf: Record<FlowRoute, Map<number, number>> = { normal: new Map(), amagift: new Map(), other: new Map() };
+  for (const route of ["normal", "amagift", "other"] as const) {
     const days = routeDays(route);
     days.forEach((day, index) => {
       nextDayOf[route].set(day, index + 1 < days.length ? days[index + 1] : Number.POSITIVE_INFINITY);

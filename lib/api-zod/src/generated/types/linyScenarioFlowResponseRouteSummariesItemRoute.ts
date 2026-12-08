@@ -12,4 +12,5 @@ export type LinyScenarioFlowResponseRouteSummariesItemRoute =
 export const LinyScenarioFlowResponseRouteSummariesItemRoute = {
   normal: "normal",
   amagift: "amagift",
+  other: "other",
 } as const;

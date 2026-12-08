@@ -17,7 +17,7 @@ function CountTooltip({ active, payload }: { active?: boolean; payload?: Array<{
     <div className="max-w-xs rounded-md border border-gray-200 bg-white px-3 py-2 text-xs shadow-md">
       <p className="font-semibold text-gray-900">{row.chartLabel} · {row.label}</p>
       {row.choice && <p className="mt-0.5 text-gray-600">回答「{row.choice}」</p>}
-      {row.shared && <p className="mt-1 font-medium text-amber-800">共通計測URL：クリック・CVは2経路合算</p>}
+      {row.shared && <p className="mt-1 font-medium text-amber-800">共通計測URL：クリック・CVは経路合算</p>}
       <div className="mt-2 space-y-1">
         {payload?.map((item) => (
           <p key={item.dataKey} className="flex justify-between gap-5 text-gray-700">
@@ -38,7 +38,7 @@ function RateTooltip({ active, payload }: { active?: boolean; payload?: Array<{ 
       <p className="font-semibold text-gray-900">{row.chartLabel} · {row.label}</p>
       {row.choice && <p className="mt-0.5 text-gray-600">回答「{row.choice}」</p>}
       <p className="mt-1 text-gray-700">CVR（CV ÷ クリック数）: <strong>{pct(row.cvrValue)}</strong></p>
-      {row.shared && <p className="mt-1 font-medium text-amber-800">共通計測URL：クリック・CVは2経路合算</p>}
+      {row.shared && <p className="mt-1 font-medium text-amber-800">共通計測URL：クリック・CVは経路合算</p>}
     </div>
   );
 }
@@ -112,7 +112,7 @@ export default function LinyStepPerformance({ nodes, sharedIdentifiers = [] }: {
                       <span className="block">{row.chartLabel} · {row.label}</span>
                       {row.choice && <span className="mt-0.5 block break-words font-normal text-gray-500">回答「{row.choice}」</span>}
                       {!row.measured && <span className="mt-0.5 block text-[10px] font-normal text-amber-700">未計測（0件ではありません）</span>}
-                      {row.shared && <span className="mt-0.5 block text-[10px] font-medium text-amber-800">共通計測URL：クリック・CVは通常／アマギフの2経路合算</span>}
+                      {row.shared && <span className="mt-0.5 block text-[10px] font-medium text-amber-800">共通計測URL：クリック・CVは複数経路合算</span>}
                     </th>
                     <td className="px-3 py-2.5 text-right tabular-nums text-gray-600">{formatNumber(row.reached)}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{row.measured && row.clickFriends > 0 ? `${formatNumber(row.clickFriends)}人` : "—"}</td>

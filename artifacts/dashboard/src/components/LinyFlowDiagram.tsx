@@ -25,7 +25,7 @@ function NodeCard({ node, selected, onSelect, shared }: {
       </span>
       <span className="lf-node-blocked"><span>離脱</span><b>{formatNumber(node.blocked)}<small> 人 · {pct(node.blockRate)}</small></b></span>
       {!node.measured && <span className="lf-unmeasured">未計測（0件ではありません）</span>}
-      {shared && node.measured && <span className="lf-shared">クリック・CVは2経路合算</span>}
+      {shared && node.measured && <span className="lf-shared">クリック・CVは経路合算</span>}
     </button>
   );
 }
@@ -55,7 +55,7 @@ export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary,
   const [selected, setSelected] = useState<string | null>(null);
   const active = nodes.find(n => n.id === selected);
   const blocks = flowBlocks(nodes, days);
-  const normal = nodes[0]?.route === "normal";
+  const hasBranches = nodes.some(n => n.branch !== "all");
   const shared = new Set(sharedIdentifiers);
   const isShared = (node: Node) => node.identifiers.some(id => shared.has(id));
   const renderNode = (node: Node) => <NodeCard key={node.id} node={node} selected={node.id === selected} onSelect={() => setSelected(selected === node.id ? null : node.id)} shared={isShared(node)} />;
@@ -65,15 +65,15 @@ export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary,
         <div className="lf-route-title"><span className="lf-icon"><GitBranch size={19} /></span><div><span className="lf-overline">ROUTE OVERVIEW</span><h2>{title}</h2></div></div>
         {summary && <div className="lf-summary">
           <span>シナリオ開始 <b>{formatNumber(summary.started)}</b> 人</span>
-          {normal && <><span aria-hidden>→</span><span>診断回答 <b>{formatNumber(summary.branched)}</b> 人</span><span className="lf-rate">回答率 <b>{pct(summary.branchRate)}</b></span></>}
+          {hasBranches && <><span aria-hidden>→</span><span>診断回答 <b>{formatNumber(summary.branched)}</b> 人</span><span className="lf-rate">回答率 <b>{pct(summary.branchRate)}</b></span></>}
         </div>}
       </div>
       <div className="lf-board">
-        <header className="lf-board-header"><div><span className="lf-overline">SCENARIO MAP</span><h3>{normal ? "回答ごとの分岐と、全員向け配信への合流" : "アマギフQRから始まる配信フロー"}</h3><p>{subtitle}</p></div><span className="lf-legend">黄色の線：シナリオの接続</span></header>
+        <header className="lf-board-header"><div><span className="lf-overline">SCENARIO MAP</span><h3>{hasBranches ? "回答ごとの分岐と、全員向け配信への合流" : "アマギフQRから始まる配信フロー"}</h3><p>{subtitle}</p></div><span className="lf-legend">黄色の線：シナリオの接続</span></header>
         <p className="lf-caption"><Info size={14} />人数は実配信数ではなく理論値です。線は工程のつながりを表し、人数の移動や離脱を示すものではありません。</p>
         {nodes.length === 0 ? <p className="p-6 text-sm text-gray-500">この経路の工程データはありません。</p> : (
           <div className="lf-scroll" tabIndex={0} aria-label="配信フロー。狭い画面では横にスクロールできます">
-            <div className={`lf-map ${normal ? "" : "lf-map-linear"}`}>
+            <div className={`lf-map ${hasBranches ? "" : "lf-map-linear"}`}>
               <div className="lf-entry"><span className="lf-icon"><Route size={18} /></span><div><small>ENTRY</small><strong>シナリオ開始</strong></div><b>{summary ? formatNumber(summary.started) : "—"}<small> 人</small></b></div>
               {blocks.map((block, index) => {
                 const branching = block.branch !== "all";
@@ -114,7 +114,7 @@ export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary,
             {[["推定配信対象（理論値）", `${formatNumber(active.reached)}人`], ["クリック数", active.measured ? formatNumber(active.clicks) : "—"], ["クリック人数", active.measured && active.clickFriends > 0 ? `${formatNumber(active.clickFriends)}人` : "—"], ["CV数", active.measured ? formatNumber(active.cv) : "—"], ["CVR（CV ÷ クリック）", active.measured ? pct(active.cvr) : "—"], ["対推定配信対象のCV率", active.measured ? pct(active.cvrOnReach) : "—"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
           {!active.measured && <p>未計測のため「—」と表示しています。0件ではありません。</p>}
-          {isShared(active) && <p>この工程は通常・アマギフ経路でURLが共通です。クリック・CVは2経路の合算で、経路別には分離できません。対推定配信対象のCV率も経路単独の実績として比較しないでください。</p>}
+          {isShared(active) && <p>この工程は複数経路でURLが共通です。クリック・CVは経路合算で、経路別には分離できません。対推定配信対象のCV率も経路単独の実績として比較しないでください。</p>}
           {active.identifiers.length > 0 && <p className="break-all">計測URL識別子：{active.identifiers.join(" / ")}</p>}
         </aside>}
       </div>

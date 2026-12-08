@@ -1522,7 +1522,7 @@ components:
       properties:
         id: { type: string }
         day: { type: integer }
-        route: { type: string, enum: [normal, amagift] }
+        route: { type: string, enum: [normal, amagift, other] }
         branch: { type: string, enum: [all, q1, q2, q3] }
         choice: { type: string, nullable: true }
         label: { type: string }
@@ -1550,7 +1550,7 @@ components:
         count: { type: integer }
     LinyScenarioFlowResponse:
       type: object
-      required: [nodes, normalDays, amagiftDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
+      required: [nodes, normalDays, amagiftDays, otherDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, notes, asOf]
       properties:
         nodes:
           type: array
@@ -1561,13 +1561,16 @@ components:
         amagiftDays:
           type: array
           items: { type: integer }
+        otherDays:
+          type: array
+          items: { type: integer }
         routeSummaries:
           type: array
           items:
             type: object
             required: [route, started, branched]
             properties:
-              route: { type: string, enum: [normal, amagift] }
+              route: { type: string, enum: [normal, amagift, other] }
               started: { type: integer, description: Friends who started the scenario }
               branched: { type: integer, description: Of those, how many answered the diagnostic }
               branchRate: { type: number, nullable: true }

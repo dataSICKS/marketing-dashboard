@@ -15,6 +15,7 @@ export interface LinyScenarioFlowResponse {
   nodes: LinyScenarioFlowNode[];
   normalDays: number[];
   amagiftDays: number[];
+  otherDays: number[];
   routeSummaries: LinyScenarioFlowResponseRouteSummariesItem[];
   /** Block rate by friend-add week; denominator differs per window */
   blockCohorts: LinyScenarioFlowResponseBlockCohortsItem[];

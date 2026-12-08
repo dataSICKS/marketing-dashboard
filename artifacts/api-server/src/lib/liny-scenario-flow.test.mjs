@@ -191,9 +191,35 @@ test("実データの27本すべてが工程かリッチメニューに割り当
   assert.equal(richMenu.length, 4);                       // 2d / 11d / 18d / 25d
   assert.deepEqual(richMenu.map((r) => r.day), [2, 11, 18, 25]);
   const assigned = Object.values(byNode).flat();
-  // 23本の配信URL。全員向け7本はアマギフ経路にも割り当てるので延べは30
+  // 23本の配信URL。全員向け7本はアマギフ経路にも、全23本はその他経路にも割り当てるので延べは53
   assert.equal(new Set(assigned).size, 23);
-  assert.equal(assigned.length, 30);
+  assert.equal(assigned.length, 53);
+});
+
+test("その他経路は通常・アマギフ以外のSICKS提案用シナリオを1経路にまとめて集計する", () => {
+  const starts = [
+    start(1, "SICKS提案用（旧QR）", "2026-11-24T05:00:00Z"),
+    start(1, "SICKS提案用（新QR/アマギフ）", "2026-11-25T05:00:00Z"),
+    start(2, "SICKS提案用（新QR/アマギフ）", "2026-11-24T05:00:00Z"),
+    start(3, "利用なし_子どもなし", "2026-11-24T05:00:00Z"),
+  ];
+  const choices = [{ friendId: 1, q1: "磨き残し対策" }];
+  const summaries = routeSummaries(starts, choices);
+  const otherSummary = summaries.find((s) => s.route === "other");
+  assert.deepEqual(otherSummary, { route: "other", started: 2, branched: 1, branchRate: 0.5 });
+
+  const metrics = flowMetrics({
+    starts,
+    choices,
+    accesses: [],
+    cvByIdentifier: {},
+    identifiers: {},
+    asOf: "2026-11-30T00:00:00Z",
+  });
+  const otherDay4 = metrics.find((m) => m.id === "other-d4");
+  const otherDay0Q1 = metrics.find((m) => m.id === "other-d0-q1-1");
+  assert.equal(otherDay4?.reached, 2);
+  assert.equal(otherDay0Q1?.reached, 1);
 });
 
 test("q3は識別子の番号順と選択肢の並びが一致しない。contentで引けていること", () => {

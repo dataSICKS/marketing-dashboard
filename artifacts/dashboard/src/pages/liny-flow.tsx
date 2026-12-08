@@ -20,7 +20,7 @@ const VIEW_TABS: { value: LinyFlowTab; label: string }[] = [
 
 export default function LinyFlowPage() {
   const [activeTab, setActiveTab] = useState<LinyFlowTab>("flow");
-  const [route, setRoute] = useState<"normal" | "amagift">("normal");
+  const [route, setRoute] = useState<"normal" | "amagift" | "other">("normal");
   const [dateFrom, setDateFrom] = useState(() => parseLinyFlowDateParams(window.location.search).dateFrom);
   const [dateTo, setDateTo] = useState(() => parseLinyFlowDateParams(window.location.search).dateTo);
 
@@ -67,14 +67,36 @@ export default function LinyFlowPage() {
   const nodes = data?.nodes ?? [];
   const normalDays = data?.normalDays ?? [];
   const amagiftDays = data?.amagiftDays ?? [];
+  const otherDays = data?.otherDays ?? [];
   const routeSummaries = data?.routeSummaries ?? [];
   const blockCohorts = data?.blockCohorts ?? [];
   const asOf = data?.asOf;
   const summaryOf = (target: string) => routeSummaries.find((s) => s.route === target);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
-  const normalIdentifiers = new Set(normal.flatMap(n => n.identifiers));
-  const sharedIdentifiers = [...new Set(amagift.flatMap(n => n.identifiers).filter(id => normalIdentifiers.has(id)))];
+  const other = nodes.filter((n) => n.route === "other");
+  const routeIdSets = [normal, amagift, other].map((list) => new Set(list.flatMap((n) => n.identifiers)));
+  const idRouteCount = new Map<string, number>();
+  for (const set of routeIdSets) {
+    for (const id of set) idRouteCount.set(id, (idRouteCount.get(id) ?? 0) + 1);
+  }
+  const sharedIdentifiers = [...idRouteCount.entries()].filter(([, count]) => count >= 2).map(([id]) => id);
+  const activeNodes = route === "normal" ? normal : route === "amagift" ? amagift : other;
+  const activeDays = route === "normal" ? normalDays : route === "amagift" ? amagiftDays : otherDays;
+  const routeMeta = {
+    normal: {
+      label: "通常経路",
+      subtitle: "Day0・2はQ1の回答別レーン。Day7はQ2、Day20はQ3の回答であらためて分岐します。",
+    },
+    amagift: {
+      label: "アマギフQR経由",
+      subtitle: "アマギフ受取から始まる分岐のない経路。Day2・7・20の回答別配信はありません。",
+    },
+    other: {
+      label: "その他",
+      subtitle: "旧QR・新QR/アマギフなど、通常経路・アマギフQR経由以外のSICKS提案用シナリオ。",
+    },
+  } as const;
 
   return (
     <div className="space-y-5 p-6">
@@ -193,10 +215,10 @@ export default function LinyFlowPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-1" role="group" aria-label="表示する経路">
-          {(["normal", "amagift"] as const).map(value => (
+          {(["normal", "amagift", "other"] as const).map(value => (
             <button key={value} type="button" aria-pressed={route === value} onClick={() => setRoute(value)}
               className={`rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-amber-600 ${route === value ? "bg-amber-100 text-amber-700 shadow-sm" : "text-gray-500 hover:bg-white"}`}>
-              {value === "normal" ? "通常経路" : "アマギフQR経由"}
+              {routeMeta[value].label}
             </button>
           ))}
         </div>
@@ -207,7 +229,7 @@ export default function LinyFlowPage() {
 
       {activeTab === "performance" ? (
         <LinyStepPerformance
-          nodes={route === "normal" ? normal : amagift}
+          nodes={activeNodes}
           sharedIdentifiers={sharedIdentifiers}
         />
       ) : (
@@ -215,10 +237,10 @@ export default function LinyFlowPage() {
           <div>
             <LinyFlowDiagram
               key={route}
-              nodes={route === "normal" ? normal : amagift}
-              days={route === "normal" ? normalDays : amagiftDays}
-              title={route === "normal" ? "通常経路" : "アマギフQR経由"}
-              subtitle={route === "normal" ? "Day0・2はQ1の回答別レーン。Day7はQ2、Day20はQ3の回答であらためて分岐します。" : "アマギフ受取から始まる分岐のない経路。Day2・7・20の回答別配信はありません。"}
+              nodes={activeNodes}
+              days={activeDays}
+              title={routeMeta[route].label}
+              subtitle={routeMeta[route].subtitle}
               summary={summaryOf(route)}
               sharedIdentifiers={sharedIdentifiers}
             />

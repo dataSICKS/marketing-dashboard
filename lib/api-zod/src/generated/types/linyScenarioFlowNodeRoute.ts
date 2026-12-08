@@ -12,4 +12,5 @@ export type LinyScenarioFlowNodeRoute =
 export const LinyScenarioFlowNodeRoute = {
   normal: "normal",
   amagift: "amagift",
+  other: "other",
 } as const;

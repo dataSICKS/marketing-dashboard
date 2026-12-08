@@ -85,6 +85,7 @@ router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
       nodes: nodes.map((node) => ({ ...node, choice: node.choice ?? null })),
       normalDays: routeDays("normal"),
       amagiftDays: routeDays("amagift"),
+      otherDays: routeDays("other"),
       routeSummaries: routeSummaries(sources.starts, sources.choices),
       blockCohorts: blockCohorts(sources.friends, sources.blocks,
         { grain: "week", windows: BLOCK_WINDOWS, asOf }),
