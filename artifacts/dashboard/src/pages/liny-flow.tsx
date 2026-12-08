@@ -8,12 +8,21 @@ import { formatNumber } from "@/lib/format";
 import { useState } from "react";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
+const YELLOW = "#FBBF24";
+const YELLOW_DARK = "#D97706";
+
+type LinyFlowTab = "flow" | "performance";
+const VIEW_TABS: { value: LinyFlowTab; label: string }[] = [
+  { value: "flow", label: "フロー図" },
+  { value: "performance", label: "ステップ別の効果比較" },
+];
 
 const EVENT_LABELS: Record<string, string> = {
   registered: "登録", started: "開始", stopped: "停止", completed: "読了",
 };
 
 export default function LinyFlowPage() {
+  const [activeTab, setActiveTab] = useState<LinyFlowTab>("flow");
   const [route, setRoute] = useState<"normal" | "amagift">("normal");
   const query = useGetLinyScenarioFlow({
     query: { queryKey: getGetLinyScenarioFlowQueryKey(), staleTime: 5 * 60 * 1000 },
@@ -89,6 +98,28 @@ export default function LinyFlowPage() {
         </div>
       </div>
 
+      <div className="overflow-x-auto" style={{ borderBottom: "1px solid #EBEBEB" }}>
+        <div className="flex min-w-max items-center gap-0" role="tablist" aria-label="診断シナリオの表示切替">
+          {VIEW_TABS.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.value}
+              onClick={() => setActiveTab(tab.value)}
+              className="relative whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-all"
+              style={{ color: activeTab === tab.value ? YELLOW_DARK : "#9CA3AF" }}
+              data-testid={`tab-liny-${tab.value}`}
+            >
+              {tab.label}
+              {activeTab === tab.value && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full" style={{ background: YELLOW }} />
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-1" role="group" aria-label="表示する経路">
           {(["normal", "amagift"] as const).map(value => (
@@ -98,25 +129,33 @@ export default function LinyFlowPage() {
             </button>
           ))}
         </div>
-        <span className="text-xs text-gray-500">工程を選択すると詳しい実績を表示します</span>
-      </div>
-      <LinyStepPerformance
-        nodes={route === "normal" ? normal : amagift}
-        sharedIdentifiers={sharedIdentifiers}
-      />
-      <div>
-        <LinyFlowDiagram
-          key={route}
-          nodes={route === "normal" ? normal : amagift}
-          days={route === "normal" ? normalDays : amagiftDays}
-          title={route === "normal" ? "通常経路" : "アマギフQR経由"}
-          subtitle={route === "normal" ? "Day0・2はQ1の回答別レーン。Day7はQ2、Day20はQ3の回答であらためて分岐します。" : "アマギフ受取から始まる分岐のない経路。Day2・7・20の回答別配信はありません。"}
-          summary={summaryOf(route)}
-          sharedIdentifiers={sharedIdentifiers}
-        />
+        {activeTab === "flow" && (
+          <span className="text-xs text-gray-500">工程を選択すると詳しい実績を表示します</span>
+        )}
       </div>
 
-      <LinyBlockCohorts rows={blockCohorts} />
+      {activeTab === "performance" ? (
+        <LinyStepPerformance
+          nodes={route === "normal" ? normal : amagift}
+          sharedIdentifiers={sharedIdentifiers}
+        />
+      ) : (
+        <>
+          <div>
+            <LinyFlowDiagram
+              key={route}
+              nodes={route === "normal" ? normal : amagift}
+              days={route === "normal" ? normalDays : amagiftDays}
+              title={route === "normal" ? "通常経路" : "アマギフQR経由"}
+              subtitle={route === "normal" ? "Day0・2はQ1の回答別レーン。Day7はQ2、Day20はQ3の回答であらためて分岐します。" : "アマギフ受取から始まる分岐のない経路。Day2・7・20の回答別配信はありません。"}
+              summary={summaryOf(route)}
+              sharedIdentifiers={sharedIdentifiers}
+            />
+          </div>
+
+          <LinyBlockCohorts rows={blockCohorts} />
+        </>
+      )}
 
       {richMenu.length > 0 && (
         <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
