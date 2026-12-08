@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
-import { BarChart2, Mail, MailMinus, MousePointerClick, Settings, Menu, X, ChevronLeft, ChevronRight, CalendarDays, TrendingUp, MessageCircle, GitBranch, Grid3x3 } from "lucide-react";
+import { BarChart2, Mail, MailMinus, MousePointerClick, Settings, Menu, X, ChevronLeft, ChevronRight, CalendarDays, TrendingUp, MessageCircle, GitBranch } from "lucide-react";
 import AccountPanel from "@/components/AccountPanel";
 
 const YELLOW = "#FBBF24";
@@ -19,7 +19,6 @@ const NAV_ITEMS: NavItem[] = [
   { icon: TrendingUp, label: "LTV分析", href: "/ltv" },
   { icon: MessageCircle, label: "LINE分析", href: "/line" },
   { icon: GitBranch, label: "診断シナリオ", href: "/line/flow" },
-  { icon: Grid3x3, label: "LINEコホート", href: "/line/cohorts" },
   { icon: MousePointerClick, label: "CVRレポート", href: "/efo" },
   { icon: CalendarDays, label: "施策カレンダー", href: "/campaigns" },
 ];

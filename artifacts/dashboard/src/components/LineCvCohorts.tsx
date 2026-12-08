@@ -57,7 +57,7 @@ function heatBg(cvr: number | null, maxCvr: number): string | undefined {
   return `rgba(251, 191, 36, ${(0.12 + ratio * 0.34).toFixed(2)})`;
 }
 
-export default function LinyCohortsPage() {
+export default function LineCvCohorts() {
   const [grain, setGrain] = useState<GetLinyCvCohortsGrain>("day");
   const [dateFrom, setDateFrom] = useState<string>(SWITCH_DATE);
   const [dateTo, setDateTo] = useState<string>("");
@@ -111,94 +111,92 @@ export default function LinyCohortsPage() {
     [rows, grain],
   );
 
-  // Show newest cohorts first in the matrix table so recent dates are immediately visible.
   const tableRows = useMemo(() => [...rows].reverse(), [rows]);
 
   return (
-    <div className="space-y-5 p-6">
-      <header>
-        <h1 className="text-xl font-semibold text-gray-900">LINE コホート分析</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          友だち追加日・人数ごとのCV数と経過日数別CVR（購入完了タグ基準）。
-          {data?.asOf && (
-            <span className="ml-2 text-xs text-gray-400">
-              集計時点 {new Date(data.asOf).toLocaleString("ja-JP")}
-            </span>
-          )}
-        </p>
-      </header>
+    <div className="space-y-4">
+      <div className="rounded-xl bg-white px-4 py-3 md:px-5" style={CARD} data-testid="liny-cohorts-filters">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900">友だち追加コホート × CV</h2>
+            <p className="mt-0.5 text-[11px] text-gray-500">
+              友だち追加日・人数ごとのCV数と経過日数別CVR（購入完了タグ基準）。
+              {data?.asOf && (
+                <span className="ml-2 text-gray-400">
+                  集計時点 {new Date(data.asOf).toLocaleString("ja-JP")}
+                </span>
+              )}
+            </p>
+          </div>
+          {query.isFetching && <span className="text-xs text-amber-700" role="status">集計中...</span>}
+        </div>
 
-      <div className="rounded-lg bg-white px-4 py-3" style={CARD} data-testid="liny-cohorts-filters">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5" role="group" aria-label="コホート粒度">
-              {GRAINS.map((g) => (
-                <button
-                  key={g.value}
-                  type="button"
-                  aria-pressed={grain === g.value}
-                  onClick={() => setGrain(g.value)}
-                  data-testid={`button-cohort-grain-${g.value}`}
-                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${grain === g.value ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
-                >
-                  {g.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5" role="group" aria-label="期間プリセット">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5" role="group" aria-label="コホート粒度">
+            {GRAINS.map((g) => (
               <button
+                key={g.value}
                 type="button"
-                aria-pressed={isSinceSwitch}
-                onClick={() => { setDateFrom(SWITCH_DATE); setDateTo(""); }}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isSinceSwitch ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
+                aria-pressed={grain === g.value}
+                onClick={() => setGrain(g.value)}
+                data-testid={`button-cohort-grain-${g.value}`}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${grain === g.value ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
               >
-                切り替え日（{SWITCH_DATE}）以降
+                {g.label}
               </button>
-              <button
-                type="button"
-                aria-pressed={isRecent30}
-                onClick={() => { setDateFrom(recentStart); setDateTo(""); }}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isRecent30 ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
-              >
-                直近30日
-              </button>
-              <button
-                type="button"
-                aria-pressed={isAllPeriod}
-                onClick={() => { setDateFrom(""); setDateTo(""); }}
-                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isAllPeriod ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
-              >
-                全期間
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className={DATE_INPUT_CLS}
-                aria-label="追加日の開始日"
-              />
-              <span className="text-xs text-gray-400">〜</span>
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className={DATE_INPUT_CLS}
-                aria-label="追加日の終了日"
-              />
-            </div>
+            ))}
           </div>
 
-          {query.isFetching && <span className="text-xs text-amber-700" role="status">集計中...</span>}
+          <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5" role="group" aria-label="期間プリセット">
+            <button
+              type="button"
+              aria-pressed={isSinceSwitch}
+              onClick={() => { setDateFrom(SWITCH_DATE); setDateTo(""); }}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isSinceSwitch ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
+            >
+              切り替え日（{SWITCH_DATE}）以降
+            </button>
+            <button
+              type="button"
+              aria-pressed={isRecent30}
+              onClick={() => { setDateFrom(recentStart); setDateTo(""); }}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isRecent30 ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
+            >
+              直近30日
+            </button>
+            <button
+              type="button"
+              aria-pressed={isAllPeriod}
+              onClick={() => { setDateFrom(""); setDateTo(""); }}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${isAllPeriod ? "bg-amber-100 text-amber-800 shadow-sm" : "text-gray-600 hover:bg-white"}`}
+            >
+              全期間
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className={DATE_INPUT_CLS}
+              aria-label="追加日の開始日"
+            />
+            <span className="text-xs text-gray-400">〜</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className={DATE_INPUT_CLS}
+              aria-label="追加日の終了日"
+            />
+          </div>
         </div>
         {rangeError && <p className="mt-2 text-xs text-red-600" role="alert">{rangeError}</p>}
       </div>
 
       {rangeError && !data ? (
-        <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
+        <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
           期間の開始日と終了日を修正してください。
         </div>
       ) : query.isLoading && !data ? (
@@ -210,14 +208,14 @@ export default function LinyCohortsPage() {
           <Skeleton className="h-80 w-full rounded-xl" />
         </div>
       ) : query.isError || !data ? (
-        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" style={CARD}>
+        <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" style={CARD}>
           コホートデータを取得できませんでした。
           {query.error instanceof Error ? ` ${query.error.message}` : ""}
         </div>
       ) : (
         <>
           {data.cvTag.totalEvents === 0 && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-5 text-amber-950" data-testid="liny-cohorts-tag-pending">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-5 text-amber-950" data-testid="liny-cohorts-tag-pending">
               <Info size={14} className="mt-0.5 shrink-0 text-amber-700" />
               <span>
                 現在「{data.cvTag.name}」タグの付与履歴が0件のためCVは0表示です。LINY側で「{data.cvTag.name}」タグの付与が始まると、追加日ごとのCV・経過日数別CVRが自動で集計されます。
@@ -253,7 +251,7 @@ export default function LinyCohortsPage() {
           </div>
 
           <section className="rounded-xl bg-white p-4 md:p-5" style={CARD} data-testid="card-liny-cohorts-chart">
-            <h2 className="text-sm font-bold text-gray-900">追加人数と累計CVRの推移</h2>
+            <h3 className="text-sm font-bold text-gray-900">追加人数と累計CVRの推移</h3>
             <p className="mt-0.5 text-[11px] text-gray-500">棒：友だち追加人数 ／ 折れ線：累計CVR（%）</p>
             {chartRows.length === 0 ? (
               <p className="py-12 text-center text-xs text-gray-400">選択した期間の友だちデータはありません。</p>
@@ -283,7 +281,7 @@ export default function LinyCohortsPage() {
 
           <section className="overflow-hidden rounded-xl bg-white" style={CARD} data-testid="card-liny-cohorts-table">
             <div className="border-b border-gray-100 px-4 py-3 md:px-5">
-              <h2 className="text-sm font-bold text-gray-900">友だち追加コホート表（経過日数別CVR）</h2>
+              <h3 className="text-sm font-bold text-gray-900">友だち追加コホート表（経過日数別CVR）</h3>
               <p className="mt-0.5 text-[11px] text-gray-500">
                 各窓のCVRは経過日数を満了した友だちだけを分母にしています。* は一部未満了、— は全員未満了です。
               </p>

@@ -1,4 +1,4 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Redirect, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -7,7 +7,6 @@ import Dashboard from "@/pages/dashboard";
 import LtvPage from "@/pages/ltv";
 import LinePage from "@/pages/line";
 import LinyFlowPage from "@/pages/liny-flow";
-import LinyCohortsPage from "@/pages/liny-cohorts";
 import LtvOptoutsPage from "@/pages/ltv-optouts";
 import EfoPage from "@/pages/efo";
 import CampaignsPage from "@/pages/campaigns";
@@ -33,7 +32,7 @@ function Router() {
         <Route path="/ltv" component={LtvPage} />
         <Route path="/line" component={LinePage} />
         <Route path="/line/flow" component={LinyFlowPage} />
-        <Route path="/line/cohorts" component={LinyCohortsPage} />
+        <Route path="/line/cohorts">{() => <Redirect to="/line?tab=cohorts" />}</Route>
         <Route path="/ltv/optouts" component={LtvOptoutsPage} />
         <Route path="/efo" component={EfoPage} />
         <Route path="/campaigns" component={CampaignsPage} />

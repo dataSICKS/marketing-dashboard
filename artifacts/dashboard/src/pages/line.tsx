@@ -14,6 +14,7 @@ import { RefreshCw, Info, AlertTriangle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import LineDeliveryBlocks from "@/components/LineDeliveryBlocks";
 import LineDiagnosisSummary from "@/components/LineDiagnosisSummary";
+import LineCvCohorts from "@/components/LineCvCohorts";
 import { ScopeBadge } from "@/components/ScopeBadge";
 import { formatNumber, formatDate } from "@/lib/format";
 
@@ -52,9 +53,20 @@ const nn = (value: number | null | undefined) =>
 const periodLabel = (period: string, grain: GetLineDataGrain) =>
   grain === "month" ? period.slice(0, 7).replace("-", "/") : period.slice(5).replace("-", "/");
 
+type LineTab = "diagnosis" | "cohorts" | "acquisition" | "deliveries";
+
+function initialLineTab(): LineTab {
+  if (typeof window === "undefined") return "diagnosis";
+  const param = new URLSearchParams(window.location.search).get("tab");
+  if (param === "cohorts" || param === "acquisition" || param === "deliveries" || param === "diagnosis") {
+    return param;
+  }
+  return "diagnosis";
+}
+
 export default function LinePage() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"diagnosis" | "acquisition" | "deliveries">("diagnosis");
+  const [activeTab, setActiveTab] = useState<LineTab>(initialLineTab);
   const [grain, setGrain] = useState<GetLineDataGrain>("day");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -98,7 +110,7 @@ export default function LinePage() {
           <div className="hidden sm:block text-xs" style={{ color: "#9CA3AF" }}>O2O×SICKS／LINE実績レポート</div>
           <div className="text-sm md:text-base font-bold leading-tight truncate" style={{ color: "#1A1A1A" }} data-testid="heading-title">LINE分析</div>
         </div>
-        {activeTab !== "diagnosis" && <button onClick={() => sync.mutate(undefined)} disabled={sync.isPending}
+        {activeTab !== "diagnosis" && activeTab !== "cohorts" && <button onClick={() => sync.mutate(undefined)} disabled={sync.isPending}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-60 whitespace-nowrap"
           style={{ background: YELLOW, color: "#fff", boxShadow: `0 1px 4px ${YELLOW}66` }} data-testid="button-sync-line"
           title="LINE実績レポートのスプレッドシートを読み直してDBへ入れ直します。">
@@ -110,6 +122,7 @@ export default function LinePage() {
       <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-gray-200 bg-white px-4 md:px-8" aria-label="LINEレポート">
         {([
           ["diagnosis", "診断回答 × CV"],
+          ["cohorts", "LINEコホート"],
           ["acquisition", "友だち・流入"],
           ["deliveries", "配信・メッセージパック"],
         ] as const).map(([tab, label]) => (
@@ -131,6 +144,8 @@ export default function LinePage() {
         <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 md:gap-5">
           {activeTab === "diagnosis" ? (
             <LineDiagnosisSummary />
+          ) : activeTab === "cohorts" ? (
+            <LineCvCohorts />
           ) : (
             <>
           {sync.isError && (
