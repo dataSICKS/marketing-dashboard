@@ -68,8 +68,8 @@ export default function LineDeliveryBlocks({ data }: { data: LineDeliveriesRespo
           </span>
         </div>
         <p className="mt-0.5 text-xs leading-5 text-gray-400">
-          パラメURLの識別子からメッセージパックに寄せたCVです。<strong>開封率・CTR・配信別のCVRは出せません</strong>
-          （Liny側のメッセージ単位の数字と、識別子ごとのLPアクセスがデータに無いため）。
+          パラメURLの識別子からメッセージパックに寄せたCVです。CVRの分母はECforceのLPアクセス。
+          <strong>開封率・CTRは出せません</strong>（Liny側にメッセージ単位の数字が無いため）。
         </p>
         {data.items.length === 0 ? (
           <p className="mt-6 text-center text-sm text-gray-400">この期間に紐づいたCVがありません。</p>
@@ -82,7 +82,9 @@ export default function LineDeliveryBlocks({ data }: { data: LineDeliveriesRespo
                   <th className="px-3 py-2 font-medium">メッセージパック</th>
                   <th className="px-3 py-2 font-medium">経路</th>
                   <th className="px-3 py-2 font-medium">クーポン</th>
+                  <th className="px-3 py-2 font-medium text-right">LPアクセス</th>
                   <th className="px-3 py-2 font-medium text-right">CV</th>
+                  <th className="px-3 py-2 font-medium text-right">CVR</th>
                   <th className="px-3 py-2 font-medium text-right">構成比</th>
                   <th className="px-3 py-2 font-medium text-right">枝</th>
                   <th className="px-3 py-2 font-medium">CVが出た期間</th>
@@ -97,7 +99,20 @@ export default function LineDeliveryBlocks({ data }: { data: LineDeliveriesRespo
                     <td className="px-3 py-2 whitespace-nowrap">
                       {item.hasCoupon === null ? <span className="text-gray-400">不明</span> : item.hasCoupon ? "あり" : "なし"}
                     </td>
+                    <td className="px-3 py-2 text-right tabular-nums text-gray-600">
+                      {item.lpAccess > 0 ? formatNumber(item.lpAccess) : "—"}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums font-semibold">{formatNumber(item.cv)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {item.lpCvr === null || item.lpCvr === undefined
+                        ? <span className="text-gray-300">—</span>
+                        : <>
+                            {`${(item.lpCvr * 100).toFixed(2)}%`}
+                            <span className="ml-1 text-[10px] text-gray-400">
+                              {formatNumber(item.cvInAccessWindow)}/{formatNumber(item.lpAccess)}
+                            </span>
+                          </>}
+                    </td>
                     <td className="px-3 py-2 text-right tabular-nums text-gray-400">{share(item.cv, data.matchedCv)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-gray-400">{formatNumber(item.variants)}</td>
                     <td className="px-3 py-2 tabular-nums whitespace-nowrap text-gray-400">
@@ -114,6 +129,8 @@ export default function LineDeliveryBlocks({ data }: { data: LineDeliveriesRespo
         <p className="mt-2 text-[11px] leading-5 text-gray-400">
           「枝」は、そのパックのうち実際にCVが立った識別子（セグメントの枝）の数です。
           CVの多い順。通目はメッセージパック名の丸数字から拾っているものがあります。
+          <strong>CVRの分子は、LPアクセスが取れている日のCVだけ</strong>です（CV列の全期間合計とは分母も分子も違います）。
+          アクセスは2026/10/22以降しか無いため、それ以前が中心のパックは「—」になります。
         </p>
       </section>
 

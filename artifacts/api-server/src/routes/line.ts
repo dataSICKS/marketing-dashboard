@@ -6,6 +6,7 @@ import {
 import { fetchLineSheet } from "../lib/line-sheets.js";
 import { saveLineSnapshot, fetchLineFromSupabase } from "../lib/line-supabase.js";
 import { LINE_ZONES, aggregateDeliveries, verifyLineRow } from "../lib/line-sheet-parse.js";
+import { fetchEcfLpAccessCv } from "../lib/ecf-lp-supabase.js";
 import { aggregateLineRows, summarizeLineZone, type LineGrain } from "../lib/line-aggregate.js";
 
 const router: IRouter = Router();
@@ -145,7 +146,17 @@ router.get("/line/deliveries", async (req, res): Promise<void> => {
   }
   try {
     const { master, cv, syncedAt } = await loadLine();
-    const result = aggregateDeliveries(master, cv, { dateFrom: query.dateFrom, dateTo: query.dateTo });
+    // ECforceのLPアクセスを重ねて、配信別のCVRを出せるようにする。
+    // 取得に失敗しても配信別のCV自体は出せるので、落とさず空で続ける。
+    let access: { adUrl: string; adDate: string; accessCount: number }[] = [];
+    try {
+      access = (await fetchEcfLpAccessCv()).map((row) => ({
+        adUrl: row.adUrl, adDate: row.adDate, accessCount: row.accessCount,
+      }));
+    } catch (err) {
+      req.log.warn({ err }, "ECforce LP access unavailable; delivery CVR will be omitted");
+    }
+    const result = aggregateDeliveries(master, cv, { dateFrom: query.dateFrom, dateTo: query.dateTo }, access);
     const dates = cv.map((row) => row.date).sort();
     const unmatchedCv = result.unmatched.reduce((total, item) => total + item.cv, 0);
     res.json(GetLineDeliveriesResponse.parse({
