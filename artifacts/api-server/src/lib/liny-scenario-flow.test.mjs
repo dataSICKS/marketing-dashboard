@@ -334,3 +334,22 @@ test("blocks を渡さなければ blocked は0になる", () => {
   assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 0);
   assert.equal(rows.find((r) => r.id === "normal-d4").blockRate, 0);
 });
+
+test("clicksByIdentifier を渡すとECforce LPアクセス数からクリックとCVRを計算する", () => {
+  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const rows = flowMetrics({
+    starts,
+    choices: [{ friendId: 1, q1: "磨き残し対策" }],
+    accesses: [],
+    clicksByIdentifier: { "id_1": 93, "id_2": 7 },
+    cvByIdentifier: { "id_1": 5, "id_2": 0 },
+    identifiers: { "normal-d0-q1-1": ["id_1", "id_2"] },
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  const d0 = rows.find((r) => r.id === "normal-d0-q1-1");
+  assert.equal(d0.measured, true);
+  assert.equal(d0.clicks, 100);
+  assert.equal(d0.clickFriends, 0);
+  assert.equal(d0.cv, 5);
+  assert.equal(d0.cvr, 0.05);
+});

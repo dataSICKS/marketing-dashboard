@@ -111,7 +111,7 @@ export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary,
         {active && <aside className="lf-detail" aria-label="選択した工程の実績">
           <div className="lf-detail-head"><div><span className="lf-overline">DAY {active.day} · 選択中の工程</span><h4>{active.label}</h4></div><button type="button" onClick={() => setSelected(null)}>閉じる</button></div>
           <dl className="lf-detail-metrics">
-            {[["推定配信対象（理論値）", `${formatNumber(active.reached)}人`], ["クリック数", active.measured ? formatNumber(active.clicks) : "—"], ["クリック人数", active.measured ? `${formatNumber(active.clickFriends)}人` : "—"], ["CV数", active.measured ? formatNumber(active.cv) : "—"], ["CVR（CV ÷ クリック）", active.measured ? pct(active.cvr) : "—"], ["対推定配信対象のCV率", active.measured ? pct(active.cvrOnReach) : "—"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            {[["推定配信対象（理論値）", `${formatNumber(active.reached)}人`], ["クリック数", active.measured ? formatNumber(active.clicks) : "—"], ["クリック人数", active.measured && active.clickFriends > 0 ? `${formatNumber(active.clickFriends)}人` : "—"], ["CV数", active.measured ? formatNumber(active.cv) : "—"], ["CVR（CV ÷ クリック）", active.measured ? pct(active.cvr) : "—"], ["対推定配信対象のCV率", active.measured ? pct(active.cvrOnReach) : "—"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
           {!active.measured && <p>未計測のため「—」と表示しています。0件ではありません。</p>}
           {isShared(active) && <p>この工程は通常・アマギフ経路でURLが共通です。クリック・CVは2経路の合算で、経路別には分離できません。対推定配信対象のCV率も経路単独の実績として比較しないでください。</p>}

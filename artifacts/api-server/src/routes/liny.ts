@@ -26,7 +26,7 @@ const BLOCK_WINDOWS = [1, 7, 30] as const;
 
 const NOTES = [
   "**配信数は理論値です。** シナリオ開始から各Dayが経過した人数を数えています。LINY APIに配信実績のエンドポイントが無く、ステップ配信はトーク履歴のsystemログにもテンプレ名が残らないため、実際に何通出たかは取得できません。",
-  "クリック数とCV数は実測です。クリックはLINYの計測URLアクセス（人単位・時刻つき）、CVはECforce側の識別子別CVで、両者は同じ識別子で突き合わせています。",
+  "クリック数（LPアクセス数）とCV数（受注ベース）は実測です。スプレッドシート（GAS_IR_RAW_ECF）由来のECforce LPデータ（全期間）を、配信URLマスタと同じ識別子で突き合わせています。ECforce側には人単位の集計が無いため、クリック人数は「—」になります。",
   "**開封数は取得できません。** LINEが提供していないため、ツールを変えても出せません。",
   "全員向けの工程（Day4・11・15・18・22・24・25）は、通常経路とアマギフ経路で**同じ配信URL**を使っています。クリックとCVは2経路の合計で、経路別には割れません。",
   "リッチメニューのURLは工程の配信ではないため、フロー図には入れず下に別枠で出しています。",
@@ -48,6 +48,7 @@ router.get("/liny/scenario-flow", async (_req, res): Promise<void> => {
       starts: sources.starts,
       choices: sources.choices,
       accesses: sources.accesses,
+      clicksByIdentifier: sources.clicksByIdentifier,
       cvByIdentifier: sources.cvByIdentifier,
       identifiers: derived.byNode,
       blocks: sources.blocks,

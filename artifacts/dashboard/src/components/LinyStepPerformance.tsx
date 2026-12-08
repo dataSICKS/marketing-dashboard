@@ -115,7 +115,7 @@ export default function LinyStepPerformance({ nodes, sharedIdentifiers = [] }: {
                       {row.shared && <span className="mt-0.5 block text-[10px] font-medium text-amber-800">共通計測URL：クリック・CVは通常／アマギフの2経路合算</span>}
                     </th>
                     <td className="px-3 py-2.5 text-right tabular-nums text-gray-600">{formatNumber(row.reached)}</td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{row.measured ? `${formatNumber(row.clickFriends)}人` : "—"}</td>
+                    <td className="px-3 py-2.5 text-right tabular-nums text-gray-700">{row.measured && row.clickFriends > 0 ? `${formatNumber(row.clickFriends)}人` : "—"}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums font-medium text-gray-800">{row.measured ? formatNumber(row.clicks) : "—"}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums font-medium text-gray-800">{row.measured ? formatNumber(row.cv) : "—"}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-800">{row.measured ? pct(row.cvrValue) : "—"}</td>

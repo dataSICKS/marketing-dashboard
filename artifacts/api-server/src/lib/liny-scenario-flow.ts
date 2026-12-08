@@ -310,6 +310,8 @@ export function flowMetrics(options: {
   starts: readonly ScenarioStart[];
   choices: readonly FriendChoices[];
   accesses: readonly UrlAccess[];
+  /** 識別子ごとのクリック数 / LPアクセス数（指定時は accesses より優先） */
+  clicksByIdentifier?: Readonly<Record<string, number>>;
   /** 識別子ごとのCV数（ECforce側） */
   cvByIdentifier: Readonly<Record<string, number>>;
   identifiers: IdentifierMap;
@@ -317,7 +319,7 @@ export function flowMetrics(options: {
   blocks?: readonly BlockEvent[];
   asOf: string;
 }): FlowNodeMetrics[] {
-  const { starts, choices, accesses, cvByIdentifier, identifiers, blocks = [], asOf } = options;
+  const { starts, choices, accesses, clicksByIdentifier, cvByIdentifier, identifiers, blocks = [], asOf } = options;
   const limit = Date.parse(asOf);
   const choiceOf = new Map(choices.map((c) => [c.friendId, c]));
 
@@ -391,10 +393,14 @@ export function flowMetrics(options: {
     const friends = new Set<number>();
     let cv = 0;
     for (const id of ids) {
-      const held = clicksBy.get(id);
-      if (held) {
-        clicks += held.count;
-        for (const f of held.friends) friends.add(f);
+      if (clicksByIdentifier) {
+        clicks += clicksByIdentifier[id] ?? 0;
+      } else {
+        const held = clicksBy.get(id);
+        if (held) {
+          clicks += held.count;
+          for (const f of held.friends) friends.add(f);
+        }
       }
       cv += cvByIdentifier[id] ?? 0;
     }

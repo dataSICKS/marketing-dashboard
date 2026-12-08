@@ -3,6 +3,7 @@ import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent 
 import type { FriendRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
 import { summarizeDiagnosis } from "./liny-diagnosis-summary.js";
+import { fetchEcfLpAccessCv } from "./ecf-lp-supabase.js";
 
 /**
  * LINY由来のテーブルを読む。書き込みは `liny-api/sync.py`（ローカルcron）が担当で、
@@ -56,6 +57,9 @@ export interface LinyFlowSources {
   starts: ScenarioStart[];
   accesses: UrlAccess[];
   choices: FriendChoices[];
+  /** 識別子ごとのLPアクセス数（ECforce / GAS_IR_RAW_ECF 由来・全期間） */
+  clicksByIdentifier: Record<string, number>;
+  /** 識別子ごとの受注ベースCV数（ECforce / GAS_IR_RAW_ECF 由来・全期間） */
   cvByIdentifier: Record<string, number>;
   /** 配信URLのマスタ。工程への割り当ては deriveIdentifiers が決める */
   urlMaster: UrlMasterRow[];
@@ -93,11 +97,9 @@ export async function loadLinyDiagnosisSummary() {
 }
 
 export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
-  const [events, accessRows, tags] = await Promise.all([
+  const [events, tags] = await Promise.all([
     pageAll<{ friend_id: number; scenario_name: string; event: string; occurred_at: string }>(
       "liny_scenario_event", "friend_id,scenario_name,event,occurred_at"),
-    pageAll<{ friend_id: number; identifier: string | null; accessed_at: string }>(
-      "liny_url_access", "friend_id,identifier,accessed_at"),
     pageAll<{ tag_id: number; name: string }>("liny_tag", "tag_id,name"),
   ]);
 
@@ -127,8 +129,8 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     byFriend.set(link.friend_id, held);
   }
 
-  const [cvRows, masterRows, blockRows, friendRows] = await Promise.all([
-    pageAll<{ identifier: string; cv: number }>("line_url_cv", "identifier,cv"),
+  const [ecfLpRows, masterRows, blockRows, friendRows] = await Promise.all([
+    fetchEcfLpAccessCv(),
     pageAll<{ identifier: string; message_pack: string | null }>(
       "line_url_master", "identifier,message_pack"),
     pageAll<{ friend_id: number; occurred_at: string }>(
@@ -136,9 +138,11 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     pageAll<{ friend_id: number; created_at: string; is_blocked: boolean }>(
       "liny_friend", "friend_id,created_at,is_blocked"),
   ]);
+  const clicksByIdentifier: Record<string, number> = {};
   const cvByIdentifier: Record<string, number> = {};
-  for (const row of cvRows) {
-    cvByIdentifier[row.identifier] = (cvByIdentifier[row.identifier] ?? 0) + (row.cv ?? 0);
+  for (const row of ecfLpRows) {
+    clicksByIdentifier[row.adUrl] = (clicksByIdentifier[row.adUrl] ?? 0) + row.accessCount;
+    cvByIdentifier[row.adUrl] = (cvByIdentifier[row.adUrl] ?? 0) + row.cvOrder;
   }
 
   const counts = new Map<string, number>();
@@ -152,10 +156,9 @@ export async function loadLinyFlowSources(): Promise<LinyFlowSources> {
     starts: events
       .filter((e) => e.event === "started")
       .map((e) => ({ friendId: e.friend_id, scenarioName: e.scenario_name, startedAt: e.occurred_at })),
-    accesses: accessRows.map((a) => ({
-      friendId: a.friend_id, identifier: a.identifier, accessedAt: a.accessed_at,
-    })),
+    accesses: [],
     choices: [...byFriend.values()],
+    clicksByIdentifier,
     cvByIdentifier,
     urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
     blocks: blockRows.map((b) => ({ friendId: b.friend_id, blockedAt: b.occurred_at })),
