@@ -5,7 +5,8 @@ import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import LinyBlockCohorts from "@/components/LinyBlockCohorts";
 import LinyStepPerformance from "@/components/LinyStepPerformance";
 import { formatNumber } from "@/lib/format";
-import { useMemo, useState } from "react";
+import { buildLinyFlowUrl, isInvertedDateRange, parseLinyFlowDateParams } from "@/lib/liny-flow-url";
+import { useEffect, useMemo, useState } from "react";
 
 const CARD = { border: "1px solid #EBEBEB", boxShadow: "0 1px 4px rgba(0,0,0,0.04)" };
 const YELLOW = "#FBBF24";
@@ -26,10 +27,30 @@ const EVENT_LABELS: Record<string, string> = {
 export default function LinyFlowPage() {
   const [activeTab, setActiveTab] = useState<LinyFlowTab>("flow");
   const [route, setRoute] = useState<"normal" | "amagift">("normal");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(() => parseLinyFlowDateParams(window.location.search).dateFrom);
+  const [dateTo, setDateTo] = useState(() => parseLinyFlowDateParams(window.location.search).dateTo);
 
-  const rangeError = dateFrom && dateTo && dateFrom > dateTo ? "期間の開始日が終了日より後です。" : null;
+  const rangeError = isInvertedDateRange({ dateFrom, dateTo }) ? "期間の開始日が終了日より後です。" : null;
+
+  useEffect(() => {
+    if (rangeError) return;
+    const nextUrl = buildLinyFlowUrl(window.location.href, { dateFrom, dateTo });
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+  }, [dateFrom, dateTo, rangeError]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = parseLinyFlowDateParams(window.location.search);
+      setDateFrom(next.dateFrom);
+      setDateTo(next.dateTo);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
   const queryParams = useMemo(() => ({
     ...(dateFrom ? { dateFrom } : {}),
     ...(dateTo ? { dateTo } : {}),
@@ -47,27 +68,17 @@ export default function LinyFlowPage() {
   const isAllPeriod = !dateFrom && !dateTo;
   const isSinceSwitch = dateFrom === SWITCH_DATE && !dateTo;
 
-  if (query.isLoading && !query.data) {
-    return (
-      <div className="space-y-3 p-6">
-        <Skeleton className="h-8 w-72" />
-        <Skeleton className="h-96 w-full" />
-      </div>
-    );
-  }
-  if (query.isError || !query.data) {
-    return (
-      <div className="p-6">
-        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" style={CARD}>
-          データを取得できませんでした。
-          {query.error instanceof Error ? ` ${query.error.message}` : ""}
-        </div>
-      </div>
-    );
-  }
-
-  const { nodes, normalDays, amagiftDays, routeSummaries, blockCohorts, scenarioCounts, richMenu, unmatchedIdentifiers, asOf } = query.data;
-  const summaryOf = (route: string) => routeSummaries.find((s) => s.route === route);
+  const data = query.data;
+  const nodes = data?.nodes ?? [];
+  const normalDays = data?.normalDays ?? [];
+  const amagiftDays = data?.amagiftDays ?? [];
+  const routeSummaries = data?.routeSummaries ?? [];
+  const blockCohorts = data?.blockCohorts ?? [];
+  const scenarioCounts = data?.scenarioCounts ?? [];
+  const richMenu = data?.richMenu ?? [];
+  const unmatchedIdentifiers = data?.unmatchedIdentifiers ?? [];
+  const asOf = data?.asOf;
+  const summaryOf = (target: string) => routeSummaries.find((s) => s.route === target);
   const normal = nodes.filter((n) => n.route === "normal");
   const amagift = nodes.filter((n) => n.route === "amagift");
   const normalIdentifiers = new Set(normal.flatMap(n => n.identifiers));
@@ -81,9 +92,11 @@ export default function LinyFlowPage() {
         <h1 className="text-xl font-semibold text-gray-900">診断シナリオ フロー</h1>
         <p className="mt-1 text-sm text-gray-500">
           2026-11-24に切り替えた診断シナリオの工程別実績。
-          <span className="ml-2 text-xs text-gray-400">
-            集計時点 {new Date(asOf).toLocaleString("ja-JP")}
-          </span>
+          {asOf && (
+            <span className="ml-2 text-xs text-gray-400">
+              集計時点 {new Date(asOf).toLocaleString("ja-JP")}
+            </span>
+          )}
         </p>
       </header>
 
@@ -149,6 +162,23 @@ export default function LinyFlowPage() {
           <p className="mt-2 text-xs text-red-600" role="alert">{rangeError}</p>
         )}
       </div>
+
+      {rangeError && !data ? (
+        <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
+          上の期間フィルターで開始日・終了日を修正するか、「全期間」または「クリア」を押してください。
+        </div>
+      ) : query.isLoading && !data ? (
+        <div className="space-y-3">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-96 w-full" />
+        </div>
+      ) : query.isError || !data ? (
+        <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" style={CARD}>
+          データを取得できませんでした。
+          {query.error instanceof Error ? ` ${query.error.message}` : ""}
+        </div>
+      ) : (
+        <>
 
       {measured === 0 && (
         <div className="flex gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
@@ -269,6 +299,8 @@ export default function LinyFlowPage() {
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );
