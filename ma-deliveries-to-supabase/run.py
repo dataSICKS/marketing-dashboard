@@ -178,10 +178,30 @@ def upsert(rows, synced_at):
             print(f"  {min(i + BATCH, len(rows)):,}/{len(rows):,}")
 
 
+STATE = HERE / ".ingested.json"
+
+
+def load_ingested():
+    """取り込み済みファイルの {名前: サイズ}。壊れていても落とさず全件取り込みに倒す。"""
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_ingested(done, files):
+    done = dict(done)
+    for p in files:
+        done[p.name] = p.stat().st_size
+    STATE.write_text(json.dumps(done, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv-dir", default=CFG.get("csv_dir", "./csv"))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--only-new", action="store_true",
+                    help="前回取り込んだ時と名前・サイズが同じファイルは飛ばす（日次実行用）")
     args = ap.parse_args()
 
     csv_dir = Path(args.csv_dir)
@@ -190,6 +210,15 @@ def main():
     files = sorted(csv_dir.glob("*.csv"))
     if not files:
         raise SystemExit(f"CSVが見つかりません: {csv_dir}")
+
+    done = load_ingested()
+    if args.only_new:
+        fresh = [p for p in files if done.get(p.name) != p.stat().st_size]
+        if not fresh:
+            print(f"新しいCSVはありません（{len(files)}本すべて取り込み済み）")
+            return
+        print(f"新しいCSV {len(fresh)}本 / 全{len(files)}本")
+        files = fresh
 
     all_rows, skipped_total = [], 0
     for p in files:
@@ -221,6 +250,7 @@ def main():
     synced_at = datetime.now(timezone.utc).isoformat()
     print(f"\n{TABLE} へ upsert します")
     upsert(rows, synced_at)
+    save_ingested(done, files)
     print("完了")
 
 
