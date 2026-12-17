@@ -109,35 +109,43 @@ CSVのエクスポートがMA管理画面の手作業なので、cronには載�
   （`sheets-writer@meta-ads-reporter-487515...`）。このフォルダの閲覧権限は付与済みで、
   **追加の共有設定は要らない**。`csv/` は顧客番号を含むので gitignore 対象。
 
-## 自動化（2026-12-18〜）
+## 取り込み経路（2026-12-18に変更）
 
-Driveに置かれたCSVは**翌朝 7:30 に自動で取り込まれる**。`sync.sh` を launchd
-（`com.sicks.ma-deliveries-sync`）が毎日呼ぶ。手作業として残るのは
-**MA管理画面からCSVをダウンロードしてDriveに置くところだけ**。
+**配信実績の正は `ma_raw` タブ**（同じスプレッドシートの、解除分析が見ているもの）。
+api-server の `/newsletter/sync`（画面の「スプレッドシートから更新」）が
+`calc` / オプトアウトリスト と一緒に `ma_deliveries` へ入れる。
+実装は `artifacts/api-server/src/lib/ma-raw-row.ts`（解析・単体試験あり）と
+`ma-raw-sheets.ts`（取得と投入）。
 
-    fetch_drive.py          → Driveの新規CSVを csv/ に落とす
-    run.py --only-new       → 前回と名前・サイズが同じファイルは飛ばして投入
-    check_freshness.py      → 元データが更新され続けているか見張る
+Driveに置かれたCSVを読む `fetch_drive.py` + `run.py` は**過去分のバックフィル用に残す**。
+2026-11-16を最後に設置が止まり、`ma_raw` のほうが新しくなったため日次からは外した。
 
-`--only-new` の判定は `.ingested.json`（名前→サイズ）。投入が成功した時だけ更新するので、
-途中で落ちたファイルは次回やり直す。
+> ⚠️ **MA管理画面への自動ログインはしない。** AbemaTV側の禁止事項。
+> MAからのエクスポートは人手で行い、スプレッドシートに貼る。
 
 ### 鮮度の見張り
 
-メルマガ解除分析は3つの手作業に依存していて、**どれが止まっても画面はエラーを出さずに
+メルマガ解除分析は手作業の更新に依存していて、**止まっても画面はエラーを出さずに
 古い数字を出し続ける**。実際に2026-11-12頃から5週間止まり、誰も気づかなかった。
+`sync.sh` を launchd（`com.sicks.ma-deliveries-sync`・毎朝7:30）が呼ぶ。
 
 | 見るもの | 遅れの上限 |
 |---|---|
 | オプトアウトリスト（スプシ手貼り） | 10日 |
-| 配信実績CSV（Driveへの設置） | 12日 |
-| `ma_deliveries`（Supabase取り込み） | 16日 |
+| `ma_deliveries`（ma_rawタブ→Supabase） | 12日 |
 
 元の運用が毎週水曜なので、**催促の通知は木曜だけ**（毎日鳴らすと読まれなくなる）。
-取り込みそのものが失敗した場合は曜日に関係なく通知する。設定は `.env` の
-`SLACK_BOT_TOKEN` / `SLACK_CHANNEL_ID`。
+設定は `.env` の `SLACK_BOT_TOKEN` / `SLACK_CHANNEL_ID`。
 
 > ⚠️ オプトアウトリストの監視には、スプレッドシート
 > `1zITxm8hxMkjNYJb7CKqY1B7JzQWvv20N8afMBkZWVbU` を
 > `sheets-writer@meta-ads-reporter-487515.iam.gserviceaccount.com` に
 > **閲覧者で共有する必要がある**（未共有だと「確認できません」になる）。
+
+### run.py のバックフィル
+
+    /usr/bin/python3 fetch_drive.py       # Driveの新規CSVを csv/ に落とす
+    /usr/bin/python3 run.py --only-new    # 前回と名前・サイズが同じファイルは飛ばす
+
+`--only-new` の判定は `.ingested.json`（名前→サイズ）。投入が成功した時だけ更新するので、
+途中で落ちたファイルは次回やり直す。

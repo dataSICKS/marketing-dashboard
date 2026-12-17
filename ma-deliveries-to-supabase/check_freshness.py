@@ -27,10 +27,9 @@ CREDENTIALS = HERE.parent.parent / "meta-ads-to-sheets" / "credentials.json"
 JST = timezone(timedelta(hours=9))
 OPTOUT_SHEET_ID = "1zITxm8hxMkjNYJb7CKqY1B7JzQWvv20N8afMBkZWVbU"
 OPTOUT_TAB = "20260101以降のオプトアウトリスト"
-DRIVE_FOLDER = "1onjS6IBW75WHlTF7ThCOB-_1YNqsI3-M"
 
 # 元の運用は毎週水曜。1週飛んだら気づきたいので、1週間＋猶予で切る
-LIMITS = {"optout": 10, "drive": 12, "deliveries": 16}
+LIMITS = {"optout": 10, "deliveries": 12}
 
 
 def today_jst():
@@ -54,17 +53,6 @@ def optout_latest():
     return None
 
 
-def drive_latest():
-    """配信実績CSVが最後にDriveへ置かれた日。"""
-    service = build("drive", "v3", cache_discovery=False,
-                    credentials=_google("https://www.googleapis.com/auth/drive.readonly"))
-    files = service.files().list(
-        q=f"'{DRIVE_FOLDER}' in parents and trashed=false",
-        fields="files(createdTime)", pageSize=1000).execute().get("files", [])
-    stamps = [f["createdTime"][:10] for f in files if f.get("createdTime")]
-    return date.fromisoformat(max(stamps)) if stamps else None
-
-
 def deliveries_latest():
     """ma_deliveries に入っている最新の配信日。"""
     key = SB["service_role_key"]
@@ -78,8 +66,7 @@ def deliveries_latest():
 
 CHECKS = [
     ("optout", "オプトアウトリスト（スプシ手貼り）", optout_latest),
-    ("drive", "配信実績CSV（Driveへの設置）", drive_latest),
-    ("deliveries", "ma_deliveries（Supabase取り込み）", deliveries_latest),
+    ("deliveries", "ma_deliveries（ma_rawタブ→Supabase）", deliveries_latest),
 ]
 
 
@@ -116,7 +103,7 @@ def main():
         ":warning: *メルマガ解除分析の元データが更新されていません*\n"
         f"{body}\n"
         "更新手順: Playbook「Abema＿MAレポート」（毎週水曜）。"
-        "CSVがDriveに置かれれば翌朝の取り込みで自動反映されます。")
+        "スプシを更新したあと、ダッシュボードの「スプレッドシートから更新」を押すと反映されます。")
 
 
 if __name__ == "__main__":
