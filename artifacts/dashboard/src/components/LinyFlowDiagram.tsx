@@ -19,13 +19,13 @@ function NodeCard({ node, selected, onSelect, shared }: {
       <span className="lf-count"><strong>{formatNumber(node.reached)}</strong><span>人</span><small>推定配信対象</small></span>
       <span className="lf-status">理論値 · {node.pending > 0 ? `対象日未到来 ${formatNumber(node.pending)}人` : "対象日経過"}</span>
       <span className="lf-node-bottom">
-        <span className="lf-result"><span>クリック</span><b>{node.measured ? formatNumber(node.clicks) : "—"}</b></span>
+        <span className="lf-result"><span>アクセス</span><b>{node.measured ? formatNumber(node.clicks) : "—"}</b></span>
         <span className="lf-result"><span>CV</span><b>{node.measured ? formatNumber(node.cv) : "—"}</b></span>
         <span className="lf-result"><span>CVR</span><b>{node.measured ? pct(node.cvr) : "—"}</b></span>
       </span>
       <span className="lf-node-blocked"><span>離脱</span><b>{formatNumber(node.blocked)}<small> 人 · {pct(node.blockRate)}</small></b></span>
       {!node.measured && <span className="lf-unmeasured">未計測（0件ではありません）</span>}
-      {shared && node.measured && <span className="lf-shared">クリック・CVは2経路合算</span>}
+      {shared && node.measured && <span className="lf-shared">アクセス・CVは2経路合算</span>}
     </button>
   );
 }
@@ -111,10 +111,10 @@ export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary,
         {active && <aside className="lf-detail" aria-label="選択した工程の実績">
           <div className="lf-detail-head"><div><span className="lf-overline">DAY {active.day} · 選択中の工程</span><h4>{active.label}</h4></div><button type="button" onClick={() => setSelected(null)}>閉じる</button></div>
           <dl className="lf-detail-metrics">
-            {[["推定配信対象（理論値）", `${formatNumber(active.reached)}人`], ["クリック数", active.measured ? formatNumber(active.clicks) : "—"], ["クリック人数", active.measured ? `${formatNumber(active.clickFriends)}人` : "—"], ["CV数", active.measured ? formatNumber(active.cv) : "—"], ["CVR（CV ÷ クリック）", active.measured ? pct(active.cvr) : "—"], ["対推定配信対象のCV率", active.measured ? pct(active.cvrOnReach) : "—"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            {[["推定配信対象（理論値）", `${formatNumber(active.reached)}人`], ["アクセス数", active.measured ? formatNumber(active.clicks) : "—"], ["アクセス人数", active.measured ? `${formatNumber(active.clickFriends)}人` : "—"], ["CV数", active.measured ? formatNumber(active.cv) : "—"], ["CVR（CV ÷ アクセス）", active.measured ? pct(active.cvr) : "—"], ["対推定配信対象のCV率", active.measured ? pct(active.cvrOnReach) : "—"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
           {!active.measured && <p>未計測のため「—」と表示しています。0件ではありません。</p>}
-          {isShared(active) && <p>この工程は通常・アマギフ経路でURLが共通です。クリック・CVは2経路の合算で、経路別には分離できません。対推定配信対象のCV率も経路単独の実績として比較しないでください。</p>}
+          {isShared(active) && <p>この工程は通常・アマギフ経路でURLが共通です。アクセス・CVは2経路の合算で、経路別には分離できません。対推定配信対象のCV率も経路単独の実績として比較しないでください。</p>}
           {active.identifiers.length > 0 && <p className="break-all">計測URL識別子：{active.identifiers.join(" / ")}</p>}
         </aside>}
       </div>

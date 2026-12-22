@@ -62,11 +62,11 @@ export default function LinyFlowPage() {
         <div className="flex gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800" style={CARD}>
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
-            <p className="font-medium">クリック数とCV数がまだ1工程も測れていません。</p>
+            <p className="font-medium">アクセス数とCV数がまだ1工程も測れていません。</p>
             <p className="mt-1 text-xs leading-relaxed">
               各工程のLPリンクをLINYの「計測URL」として登録すると、その日からアクセスが記録されます。
               登録後、URLの <code className="rounded bg-amber-100 px-1">?u=</code> の値（ECforceの識別子）を
-              工程に割り当てれば、この画面のクリック・CV・CVRが埋まります。
+              工程に割り当てれば、この画面のアクセス・CV・CVRが埋まります。
               <strong>いま「—」になっているのは0件という意味ではありません。</strong>
             </p>
           </div>
