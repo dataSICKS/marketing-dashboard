@@ -475,3 +475,65 @@ export async function loadLinyCvCohortSources(range?: FlowDateRange): Promise<Li
     cvCohortsInFlight.delete(key);
   }
 }
+
+/* ======================================================================
+ * 流入経路（touchpoint）1本ぶんの素材。経路「V3シール」に使う。
+ * ====================================================================== */
+
+export interface TouchpointZoneSources {
+  /** 経路の名前。IDだけで引くと、経路を作り直されたときに黙って別物を数えてしまう */
+  name: string | null;
+  passes: { friendId: number; passedAt: string }[];
+  friends: { friendId: number; createdAt: string; isBlocked: boolean }[];
+  blocks: { friendId: number; occurredAt: string }[];
+}
+
+/** `in` の値をURLに全部並べると長くなりすぎるので刻む。 */
+const IN_CHUNK = 300;
+
+async function pageAllIn<T>(
+  table: string,
+  columns: string,
+  column: string,
+  values: readonly number[],
+  refine?: (query: SelectQuery) => SelectQuery,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; from < values.length; from += IN_CHUNK) {
+    const slice = values.slice(from, from + IN_CHUNK);
+    rows.push(...await pageAll<T>(table, columns, (query) => {
+      const narrowed = query.in(column, slice) as SelectQuery;
+      return refine ? refine(narrowed) : narrowed;
+    }));
+  }
+  return rows;
+}
+
+export async function loadTouchpointZoneSources(touchpointId: number): Promise<TouchpointZoneSources> {
+  const [points, passRows] = await Promise.all([
+    pageAll<{ touchpoint_id: number; name: string }>(
+      "liny_touchpoint", "touchpoint_id,name", (q) => q.eq("touchpoint_id", touchpointId)),
+    pageAll<{ friend_id: number; passed_at: string }>(
+      "liny_touchpoint_pass", "friend_id,passed_at", (q) => q.eq("touchpoint_id", touchpointId)),
+  ]);
+
+  const friendIds = [...new Set(passRows.map((row) => row.friend_id))];
+  const [friendRows, blockRows] = friendIds.length
+    ? await Promise.all([
+        pageAllIn<{ friend_id: number; created_at: string; is_blocked: boolean }>(
+          "liny_friend", "friend_id,created_at,is_blocked", "friend_id", friendIds),
+        pageAllIn<{ friend_id: number; occurred_at: string }>(
+          "liny_friend_event", "friend_id,occurred_at", "friend_id", friendIds,
+          (q) => q.eq("event", "block")),
+      ])
+    : [[], []];
+
+  return {
+    name: points[0]?.name ?? null,
+    passes: passRows.map((row) => ({ friendId: row.friend_id, passedAt: row.passed_at })),
+    friends: friendRows.map((row) => ({
+      friendId: row.friend_id, createdAt: row.created_at, isBlocked: row.is_blocked,
+    })),
+    blocks: blockRows.map((row) => ({ friendId: row.friend_id, occurredAt: row.occurred_at })),
+  };
+}

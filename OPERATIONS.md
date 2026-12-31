@@ -78,7 +78,13 @@ Google アカウント側の2段階認証に任せるのではなく、**この�
 
 ### Google Cloud Console での準備（初回のみ）
 
-1. プロジェクトを選び「APIとサービス」→「OAuth 同意画面」を作る（内部/外部はアカウント構成に合わせる）
+1. プロジェクトを選び「APIとサービス」→「OAuth 同意画面」を作る
+   - **「外部」＋公開ステータス「本番」にする。** 「内部」だと OAuth アプリを作った Workspace 組織
+     （`@sicks.co.jp`）のアカウントしか通らず、許可ドメインに書いた他社が一切入れない
+     （2026-12-14、`@abema.tv` がログインできなかった原因がこれ）。内部のまま外部ドメインを足す設定は Google 側に無い
+   - スコープは `openid email profile` のみ＝非センシティブなので**アプリ確認（審査）は不要**。切り替えた時点で通る
+   - 「外部・本番」にしても実際の関門は `AUTH_ALLOWED_DOMAINS`（未設定なら `auth-config.ts` の
+     `DEFAULT_ALLOWED_DOMAINS`）側。同意画面を通っても、ここに無いドメインは `domain_not_allowed` で弾かれる
 2. 「認証情報」→「OAuth クライアント ID を作成」→ 種類は **ウェブアプリケーション**
 3. 「承認済みのリダイレクト URI」に `https://<本番ドメイン>/api/auth/google/callback` を登録
    - ここが `GOOGLE_REDIRECT_URI` と**1文字でも違うと Google 側で弾かれる**

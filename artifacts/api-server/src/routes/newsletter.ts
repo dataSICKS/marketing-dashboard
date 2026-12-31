@@ -15,6 +15,7 @@ import { loadOptoutRows } from "../lib/newsletter-optout-source.js";
 import { upsertRows, fetchRowsFromSupabase } from "../lib/newsletter-supabase.js";
 import { fetchOptoutSheet } from "../lib/newsletter-optout-sheets.js";
 import { upsertOptoutRows } from "../lib/newsletter-optout-supabase.js";
+import { fetchMaRawSheet, upsertMaRawRows, type MaRawResult } from "../lib/ma-raw-sheets.js";
 import {
   aggregateOptouts,
   filterByDate,
@@ -88,7 +89,17 @@ router.post("/newsletter/sync", async (req, res): Promise<void> => {
       req.log.error({ err: optoutErr }, "Failed to sync opt-out data (newsletter rows were synced)");
     }
 
-    res.json({ rowCount: rows.length, optoutRowCount, syncedAt });
+    // 顧客別の配信実績（ma_raw）も同じ操作で取り込む。
+    // Drive経由のCSV設置が止まると解除分析だけ古いまま配信側が進むため、同じスプシを正にする。
+    let maRaw: MaRawResult | null = null;
+    try {
+      const maRawRows = await fetchMaRawSheet();
+      if (maRawRows.length > 0) maRaw = await upsertMaRawRows(maRawRows, syncedAt);
+    } catch (maRawErr) {
+      req.log.error({ err: maRawErr }, "Failed to sync ma_raw deliveries (newsletter rows were synced)");
+    }
+
+    res.json({ rowCount: rows.length, optoutRowCount, maRaw, syncedAt });
   } catch (err) {
     req.log.error({ err }, "Failed to sync newsletter data");
     res.status(500).json({ error: "Google Sheets からのデータ取得に失敗しました" });

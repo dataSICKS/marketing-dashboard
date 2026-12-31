@@ -26,7 +26,7 @@ const inputCls = "rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs
 const ZONE_COLORS: Record<string, string> = {
   overall: "#1A1A1A", tagged: "#6B7280", qrNew: "#4285F4", qrOld: "#EA4335",
   site: "#34A853", noah: "#A855F7", cosfesOsaka: "#F97316", cosfesFukuoka: "#0EA5E9",
-  richMenu: "#FBBC04", other: "#9CA3AF",
+  richMenu: "#FBBC04", v3: "#EC4899",
 };
 
 const GRAINS: { value: GetLineDataGrain; label: string }[] = [
