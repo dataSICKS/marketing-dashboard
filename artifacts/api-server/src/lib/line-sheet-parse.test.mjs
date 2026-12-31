@@ -124,7 +124,7 @@ test("CV that does not split into its routes is flagged, because that means a ne
   row[indexOfLetter(LETTER.qrNewCv)] = "1";
   row[indexOfLetter(LETTER.siteCv)] = "1"; // 合計4 = タグ計4 なのでこちらは通る
   const issues = verifyLineRow(parseLineRow(["2026/11/23", ...row.slice(1)]));
-  assert.deepEqual(issues.map((issue) => issue.check), ["全体CV=タグ計+リッチ+他"]);
+  assert.deepEqual(issues.map((issue) => issue.check), ["全体CV=タグ計+リッチ+残差"]);
 });
 
 test("the tagged zone's stock must equal the sum of its routes", () => {

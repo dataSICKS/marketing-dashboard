@@ -202,7 +202,7 @@ export function verifyLineRow(row: LineDailyRow): LineRowIssue[] {
   // 全体CV = タグ計CV + リッチメニューCV + 他経路CV
   const overallParts = sum([tagged?.cv ?? null, rich?.cv ?? null, other?.cv ?? null]);
   if (overall?.cv != null && overallParts !== null && overall.cv !== overallParts) {
-    add("全体CV=タグ計+リッチ+他", `${overall.cv} ≠ ${overallParts}`);
+    add("全体CV=タグ計+リッチ+残差", `${overall.cv} ≠ ${overallParts}`);
   }
   // タグ計CV = 旧QR + 新QR + ブランドサイト
   const taggedParts = sum([qrOld?.cv ?? null, qrNew?.cv ?? null, site?.cv ?? null]);
