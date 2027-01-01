@@ -1611,7 +1611,7 @@ components:
 
     LinyScenarioFlowNode:
       type: object
-      required: [id, day, route, branch, label, column, reached, pending, clicks, clickFriends, cv, identifiers, measured, blocked]
+      required: [id, day, route, branch, label, column, reached, pending, left, clicks, clickFriends, cv, identifiers, measured, blocked]
       properties:
         id: { type: string }
         day: { type: integer }
@@ -1621,8 +1621,9 @@ components:
         label: { type: string }
         column: { type: number }
         unanswered: { type: boolean, description: "Only for friends who have not answered the diagnosis" }
-        reached: { type: integer, description: "Estimated: friends whose scenario started at least day days ago" }
+        reached: { type: integer, description: "Estimated: reached this day without stopping or blocking first" }
         pending: { type: integer, description: "Friends not yet at this day; the number will still grow" }
+        left: { type: integer, description: "Stopped the scenario or blocked before this day" }
         clicks: { type: integer }
         clickFriends: { type: integer }
         cv: { type: integer }

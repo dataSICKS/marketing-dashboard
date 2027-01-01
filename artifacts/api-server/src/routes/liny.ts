@@ -79,7 +79,8 @@ router.get("/liny/cv-cohorts", async (req, res): Promise<void> => {
 const BLOCK_WINDOWS = [1, 7, 30] as const;
 
 const NOTES = [
-  "**配信数は理論値です。** シナリオ開始から各Dayが経過した人数を数えています。LINY APIに配信実績のエンドポイントが無く、ステップ配信はトーク履歴のsystemログにもテンプレ名が残らないため、実際に何通出たかは取得できません。",
+  "**配信数は理論値です。** シナリオ開始から各Dayが経過した人のうち、**その日が来る前にシナリオを停止した人とブロックした人を外して**数えています。LINY APIに配信実績のエンドポイントが無く、ステップ配信はトーク履歴のsystemログにもテンプレ名が残らないため、実際に何通出たかは取得できません。",
+  "「離脱済み」は、その工程の日が来る前にシナリオ停止（systemログの `stopped`）かブロックで抜けた人数です。停止は配信側の都合（CV後の停止など）でも起きるため、解除とは限りません。",
   "LPアクセス数とCV数（受注ベース）は実測です。スプレッドシート（GAS_IR_RAW_ECF）由来のECforce LPデータ（全期間）を、配信URLマスタと同じ識別子で突き合わせています。ECforce側には人単位の集計が無いため、アクセス人数は「—」になります。",
   "**開封数は取得できません。** LINEが提供していないため、ツールを変えても出せません。",
   "全員向けの工程（Day4・11・15・18・22・24・25）は、3経路とも**同じ配信URL**を使っています。アクセスとCVは3経路の合計で、経路別には割れません。",
@@ -117,6 +118,7 @@ router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
     const asOf = effectiveAsOfForRange(new Date().toISOString(), dateTo);
     const nodes = flowMetrics({
       starts: sources.starts,
+      stops: sources.stops,
       choices: sources.choices,
       accesses: sources.accesses,
       clicksByIdentifier: sources.clicksByIdentifier,

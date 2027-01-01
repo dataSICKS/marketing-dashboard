@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent, FlowDateRange } from "./liny-scenario-flow.js";
+import type { ScenarioStart, ScenarioStop, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent, FlowDateRange } from "./liny-scenario-flow.js";
 import { isDateInRange, jstDateFromIso, SCENARIO_NAMES } from "./liny-scenario-flow.js";
 import type { FriendRow, TagEventRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
@@ -82,6 +82,8 @@ async function pageAll<T>(
 
 export interface LinyFlowSources {
   starts: ScenarioStart[];
+  /** シナリオ停止。配信数から「その日より前に抜けた人」を外すのに使う */
+  stops: ScenarioStop[];
   accesses: UrlAccess[];
   choices: FriendChoices[];
   /** 識別子ごとのLPアクセス数（ECforce / GAS_IR_RAW_ECF 由来・全期間） */
@@ -384,6 +386,9 @@ export async function loadLinyFlowSources(range?: FlowDateRange): Promise<LinyFl
     starts: events
       .filter((e) => e.event === "started")
       .map((e) => ({ friendId: e.friend_id, scenarioName: e.scenario_name, startedAt: e.occurred_at })),
+    stops: events
+      .filter((e) => e.event === "stopped")
+      .map((e) => ({ friendId: e.friend_id, scenarioName: e.scenario_name, stoppedAt: e.occurred_at })),
     accesses: [],
     choices,
     clicksByIdentifier,

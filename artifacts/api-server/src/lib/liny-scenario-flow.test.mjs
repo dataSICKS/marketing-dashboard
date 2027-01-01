@@ -9,6 +9,7 @@ import {
 } from "./liny-scenario-flow.ts";
 
 const start = (friendId, scenarioName, startedAt) => ({ friendId, scenarioName, startedAt });
+const stop = (friendId, scenarioName, stoppedAt) => ({ friendId, scenarioName, stoppedAt });
 const access = (friendId, identifier, accessedAt) => ({ friendId, identifier, accessedAt });
 
 test("図の工程はFigmaのフロー図と同じ構造になっている", () => {
@@ -90,6 +91,50 @@ test("Day1の引き上げ配信は診断に答えなかった人だけが分母�
   assert.equal(rows.find((r) => r.id === "v3-d4").reached, 3);  // 全員向けは減らない
   assert.equal(rows.find((r) => r.id === "oldqr-d1").unanswered, true);
   assert.equal(rows.find((r) => r.id === "newqr-d1"), undefined); // 診断に入らない経路には無い
+});
+
+test("その日が来る前に停止した人は配信数から外す", () => {
+  const starts = [1, 2, 3].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
+  const stops = [
+    stop(1, SCENARIO_V3, "2026-11-02T00:00:00Z"),   // 1日後 → Day2より前に離脱
+    stop(2, SCENARIO_V3, "2026-11-10T00:00:00Z"),   // 9日後 → Day4は受けている
+  ];
+  const rows = flowMetrics({
+    starts, stops, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {},
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  const d4 = rows.find((r) => r.id === "v3-d4");
+  assert.equal(d4.reached, 2);   // 1日後に止めた人だけ外れる
+  assert.equal(d4.left, 1);
+  const d11 = rows.find((r) => r.id === "v3-d11");
+  assert.equal(d11.reached, 1);  // 9日後に止めた人もDay11は受けていない
+  assert.equal(d11.left, 2);
+  const d0 = rows.find((r) => r.id === "v3-d0-q1-1");
+  assert.equal(d0.left, 0);      // Day0は全員が受けている
+});
+
+test("開始より前の停止は前の周回のものとして無視する", () => {
+  const starts = [start(1, SCENARIO_V3, "2026-11-10T00:00:00Z")];
+  const stops = [stop(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];  // 開始より前
+  const rows = flowMetrics({
+    starts, stops, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {},
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  assert.equal(rows.find((r) => r.id === "v3-d11").reached, 1);
+  assert.equal(rows.find((r) => r.id === "v3-d11").left, 0);
+});
+
+test("停止とブロックの両方があるときは早い方で抜けたとみなす", () => {
+  const starts = [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];
+  const stops = [stop(1, SCENARIO_V3, "2026-11-20T00:00:00Z")];   // 19日後
+  const blocks = [blk(1, "2026-11-06T00:00:00Z")];                // 5日後（こちらが早い）
+  const rows = flowMetrics({
+    starts, stops, blocks, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {},
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  assert.equal(rows.find((r) => r.id === "v3-d4").reached, 1);     // 5日後なのでDay4は受けている
+  assert.equal(rows.find((r) => r.id === "v3-d11").reached, 0);    // Day11の前に抜けた
+  assert.equal(rows.find((r) => r.id === "v3-d11").left, 1);
 });
 
 test("経路が違う人は混ざらない", () => {
@@ -335,7 +380,10 @@ test("ブロックを到達した工程の窓に振り分ける", () => {
   const sumAt = (day) => rows.filter((r) => r.route === "v3" && r.day === day)
     .reduce((sum, r) => sum + r.blocked, 0);
   assert.equal(rows.find((r) => r.id === "v3-d4").blocked, 1);   // 5日後の1人
-  assert.equal(rows.find((r) => r.id === "v3-d4").blockRate, 1 / 4);
+  // Day4より前に抜けた2人は配信されていないので分母から外れる
+  assert.equal(rows.find((r) => r.id === "v3-d4").reached, 2);
+  assert.equal(rows.find((r) => r.id === "v3-d4").left, 2);
+  assert.equal(rows.find((r) => r.id === "v3-d4").blockRate, 1 / 2);
   assert.equal(sumAt(7), 0);
   // Day0・Day2は分岐なので、診断に答えていない人はどの分岐にも入らず数えられない
   assert.equal(sumAt(0), 0);

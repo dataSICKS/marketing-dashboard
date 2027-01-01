@@ -248,6 +248,13 @@ export interface ScenarioStart {
   startedAt: string;
 }
 
+export interface ScenarioStop {
+  friendId: number;
+  scenarioName: string;
+  /** シナリオ停止日時（ISO8601）。LINYのsystemログの `stopped` */
+  stoppedAt: string;
+}
+
 export interface UrlAccess {
   friendId: number;
   identifier: string | null;
@@ -281,8 +288,14 @@ export interface BlockEvent {
 }
 
 export interface FlowNodeMetrics extends FlowNode {
-  /** ⚠️ 理論値。シナリオ開始からday日が経過し、分岐条件にも合う人数 */
+  /**
+   * ⚠️ 理論値。シナリオ開始からday日が経過し、分岐条件にも合い、
+   * **その日が来る前に停止もブロックもしていない**人数。
+   * LINYに配信実績のエンドポイントが無いため、実際に何通出たかではない。
+   */
   reached: number;
+  /** day日が来る前にシナリオを停止した / ブロックした人数。reached の外。 */
+  left: number;
   /** 到達者のうち、まだday日が経っていない人がいるか（いるなら数字はまだ伸びる） */
   pending: number;
   clicks: number;
@@ -397,9 +410,11 @@ export function flowMetrics(options: {
   identifiers: IdentifierMap;
   /** ブロック日時。工程別の離脱を出すのに使う。省略すると blocked は0になる */
   blocks?: readonly BlockEvent[];
+  /** シナリオ停止。省略すると停止による離脱を数えられず、配信数が過大になる */
+  stops?: readonly ScenarioStop[];
   asOf: string;
 }): FlowNodeMetrics[] {
-  const { starts, choices, accesses, clicksByIdentifier, cvByIdentifier, identifiers, blocks = [], asOf } = options;
+  const { starts, choices, accesses, clicksByIdentifier, cvByIdentifier, identifiers, blocks = [], stops = [], asOf } = options;
   const limit = Date.parse(asOf);
   const choiceOf = new Map(choices.map((c) => [c.friendId, c]));
 
@@ -414,12 +429,25 @@ export function flowMetrics(options: {
     const held = firstStart.get(key);
     if (held === undefined || at < held) firstStart.set(key, at);
   }
-  const byRoute: Record<FlowRoute, { friendId: number; startedAt: number }[]> = { v3: [], oldqr: [], newqr: [] };
+  // 停止も経路ごと。開始より前の停止（前の周回のもの）は無視する
+  const firstStop = new Map<string, number>();
+  for (const stop of stops) {
+    const route = classifyScenarioRoute(stop.scenarioName);
+    if (!route) continue;
+    const key = `${stop.friendId}:${route}`;
+    const at = Date.parse(stop.stoppedAt);
+    if (Number.isNaN(at)) continue;
+    const startedAt = firstStart.get(key);
+    if (startedAt === undefined || at <= startedAt) continue;
+    const held = firstStop.get(key);
+    if (held === undefined || at < held) firstStop.set(key, at);
+  }
+  const byRoute: Record<FlowRoute, { friendId: number; startedAt: number; stoppedAt?: number }[]> = { v3: [], oldqr: [], newqr: [] };
   for (const [key, at] of firstStart) {
     const sep = key.indexOf(":");
     const friendId = Number(key.slice(0, sep));
     const route = key.slice(sep + 1) as FlowRoute;
-    byRoute[route].push({ friendId, startedAt: at });
+    byRoute[route].push({ friendId, startedAt: at, stoppedAt: firstStop.get(key) });
   }
 
   // 同じ友だちが複数回ブロックしていても最初だけ使う（離脱は1回と数える）
@@ -453,6 +481,7 @@ export function flowMetrics(options: {
     const upper = nextDayOf[node.route].get(node.day) ?? Number.POSITIVE_INFINITY;
     let reached = 0;
     let pending = 0;
+    let left = 0;
     let blocked = 0;
     for (const member of members) {
       if (node.unanswered && choiceOf.get(member.friendId)?.q1) continue;
@@ -461,15 +490,22 @@ export function flowMetrics(options: {
         const answer = held?.[node.branch as "q1" | "q2" | "q3"];
         if (answer !== node.choice) continue;
       }
-      if (member.startedAt + node.day * DAY_MS <= limit) {
-        reached += 1;
-        const blockedAt = firstBlock.get(member.friendId);
-        if (blockedAt !== undefined) {
-          const elapsed = (blockedAt - member.startedAt) / DAY_MS;
-          if (elapsed >= node.day && elapsed < upper) blocked += 1;
-        }
-      } else {
+      const dayAt = member.startedAt + node.day * DAY_MS;
+      if (dayAt > limit) {
         pending += 1;
+        continue;
+      }
+      const blockedAt = firstBlock.get(member.friendId);
+      // 停止とブロックの早い方。その日が来る前に抜けていたなら配信されていない
+      const leftAt = Math.min(member.stoppedAt ?? Infinity, blockedAt ?? Infinity);
+      if (leftAt <= dayAt) {
+        left += 1;
+        continue;
+      }
+      reached += 1;
+      if (blockedAt !== undefined) {
+        const elapsed = (blockedAt - member.startedAt) / DAY_MS;
+        if (elapsed >= node.day && elapsed < upper) blocked += 1;
       }
     }
     const ids = identifiers[node.id] ?? [];
@@ -492,6 +528,7 @@ export function flowMetrics(options: {
       ...node,
       reached,
       pending,
+      left,
       clicks,
       clickFriends: friends.size,
       cv,

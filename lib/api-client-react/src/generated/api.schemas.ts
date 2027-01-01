@@ -218,10 +218,12 @@ export interface LinyScenarioFlowNode {
   column: number;
   /** Only for friends who have not answered the diagnosis */
   unanswered?: boolean;
-  /** Estimated: friends whose scenario started at least day days ago */
+  /** Estimated: reached this day without stopping or blocking first */
   reached: number;
   /** Friends not yet at this day; the number will still grow */
   pending: number;
+  /** Stopped the scenario or blocked before this day */
+  left: number;
   clicks: number;
   clickFriends: number;
   cv: number;

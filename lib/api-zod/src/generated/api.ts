@@ -874,11 +874,14 @@ export const GetLinyScenarioFlowResponse = zod.object({
       reached: zod
         .number()
         .describe(
-          "Estimated: friends whose scenario started at least day days ago",
+          "Estimated: reached this day without stopping or blocking first",
         ),
       pending: zod
         .number()
         .describe("Friends not yet at this day; the number will still grow"),
+      left: zod
+        .number()
+        .describe("Stopped the scenario or blocked before this day"),
       clicks: zod.number(),
       clickFriends: zod.number(),
       cv: zod.number(),
