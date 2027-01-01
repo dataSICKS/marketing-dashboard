@@ -25,12 +25,25 @@ export default function LinyRouteSummary({ rows, labels, active, onSelect }: {
   const sorted = [...rows].sort((a, b) => order.indexOf(a.route) - order.indexOf(b.route));
   if (sorted.length === 0) return null;
 
+  const sum = (pick: (row: Row) => number) => sorted.reduce((total, row) => total + pick(row), 0);
+  const total = {
+    started: sum((row) => row.started),
+    branched: sum((row) => row.branched),
+    delivered: sum((row) => row.delivered),
+    left: sum((row) => row.left),
+    // 測れていない経路を足すと、アクセス0・CV0として薄まる。測れている経路だけで合計する
+    clicks: sum((row) => (row.measured ? row.clicks : 0)),
+    cv: sum((row) => (row.measured ? row.cv : 0)),
+  };
+  const measuredRoutes = sorted.filter((row) => row.measured);
+  const unmeasured = sorted.filter((row) => !row.measured);
+
   return (
     <div className="rounded-lg bg-white px-4 py-3" style={CARD}>
       <h2 className="text-xs font-semibold text-gray-700">シナリオ別サマリー</h2>
       <p className="mt-0.5 mb-2 text-[11px] text-gray-500">
         配信数は<b>延べ通数</b>（1人が複数の工程を受け取ります）。CVRは「CV ÷ アクセス」、
-        1通あたりは「CV ÷ 配信数」です。
+        1通あたりは「CV ÷ 配信数」です。合計行の率は、各行の率の平均ではなく<b>合計から計算</b>しています。
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
@@ -82,12 +95,43 @@ export default function LinyRouteSummary({ rows, labels, active, onSelect }: {
               );
             })}
           </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-gray-300 font-semibold">
+              <td className="py-1.5 pr-3 text-gray-700">合計</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-800">{formatNumber(total.started)}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500">
+                {formatNumber(total.branched)}
+                <span className="ml-1 text-[10px] font-normal">
+                  {pct(total.started ? total.branched / total.started : null)}
+                </span>
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-800">{formatNumber(total.delivered)}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500">{formatNumber(total.left)}</td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-800">
+                {measuredRoutes.length > 0 ? formatNumber(total.clicks) : "—"}
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-800">
+                {measuredRoutes.length > 0 ? formatNumber(total.cv) : "—"}
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums text-gray-800">
+                {measuredRoutes.length > 0 ? pct(total.clicks ? total.cv / total.clicks : null) : "—"}
+              </td>
+              <td className="py-1.5 text-right tabular-nums text-gray-500">
+                {measuredRoutes.length > 0 ? pct(total.delivered ? total.cv / total.delivered : null) : "—"}
+              </td>
+            </tr>
+          </tfoot>
         </table>
       </div>
-      {sorted.some((row) => !row.measured) && (
+      {unmeasured.length > 0 && (
         <p className="mt-2 text-[11px] text-gray-500">
           「—」は未計測です。0件ではありません。配信URLが計測URLとして登録されていない経路では、
           アクセスがあってもログに残りません。
+          <b className="text-amber-700">
+            合計のアクセス・CVは、測れている{measuredRoutes.length}経路ぶんだけです
+            （{unmeasured.map((row) => labels[row.route] ?? row.route).join("・")}は入っていません）。
+          </b>
+          流入数・配信数・離脱は全経路の合計です。
         </p>
       )}
     </div>
