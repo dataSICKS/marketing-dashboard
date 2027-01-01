@@ -10,7 +10,7 @@ export type LinyScenarioFlowResponseRouteSummariesItemRoute =
   (typeof LinyScenarioFlowResponseRouteSummariesItemRoute)[keyof typeof LinyScenarioFlowResponseRouteSummariesItemRoute];
 
 export const LinyScenarioFlowResponseRouteSummariesItemRoute = {
-  normal: "normal",
-  amagift: "amagift",
-  other: "other",
+  v3: "v3",
+  oldqr: "oldqr",
+  newqr: "newqr",
 } as const;

@@ -10,7 +10,7 @@ export type LinyScenarioFlowNodeRoute =
   (typeof LinyScenarioFlowNodeRoute)[keyof typeof LinyScenarioFlowNodeRoute];
 
 export const LinyScenarioFlowNodeRoute = {
-  normal: "normal",
-  amagift: "amagift",
-  other: "other",
+  v3: "v3",
+  oldqr: "oldqr",
+  newqr: "newqr",
 } as const;

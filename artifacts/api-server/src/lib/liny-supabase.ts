@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { ScenarioStart, UrlAccess, FriendChoices, UrlMasterRow, BlockEvent, FlowDateRange } from "./liny-scenario-flow.js";
-import { isDateInRange, jstDateFromIso, SCENARIO_NORMAL, SCENARIO_AMAGIFT } from "./liny-scenario-flow.js";
+import { isDateInRange, jstDateFromIso, SCENARIO_NAMES } from "./liny-scenario-flow.js";
 import type { FriendRow, TagEventRow } from "./liny-tag-cv.js";
 import { logger } from "./logger.js";
 import { fetchEcfLpAccessCv, type EcfLpRow } from "./ecf-lp-supabase.js";
@@ -126,7 +126,7 @@ async function fetchLinyDiagnosisSummaryFresh(): Promise<DiagnosisSummaryResult>
     supabase
       .from("liny_scenario_event")
       .select("occurred_at")
-      .in("scenario_name", [SCENARIO_NORMAL, SCENARIO_AMAGIFT])
+      .in("scenario_name", [...SCENARIO_NAMES])
       .eq("event", "started")
       .order("occurred_at", { ascending: true })
       .limit(1),

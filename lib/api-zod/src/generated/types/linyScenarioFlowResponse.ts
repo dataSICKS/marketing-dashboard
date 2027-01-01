@@ -13,9 +13,9 @@ import type { LinyScenarioFlowResponseRouteSummariesItem } from "./linyScenarioF
 
 export interface LinyScenarioFlowResponse {
   nodes: LinyScenarioFlowNode[];
-  normalDays: number[];
-  amagiftDays: number[];
-  otherDays: number[];
+  v3Days: number[];
+  oldqrDays: number[];
+  newqrDays: number[];
   routeSummaries: LinyScenarioFlowResponseRouteSummariesItem[];
   /** Block rate by friend-add week; denominator differs per window */
   blockCohorts: LinyScenarioFlowResponseBlockCohortsItem[];

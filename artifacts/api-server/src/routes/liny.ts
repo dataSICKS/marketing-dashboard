@@ -12,6 +12,7 @@ import {
   routeDays,
   routeSummaries,
   deriveIdentifiers,
+  unknownScenarioNames,
   isIsoDate,
   effectiveAsOfForRange,
 } from "../lib/liny-scenario-flow.js";
@@ -81,7 +82,8 @@ const NOTES = [
   "**配信数は理論値です。** シナリオ開始から各Dayが経過した人数を数えています。LINY APIに配信実績のエンドポイントが無く、ステップ配信はトーク履歴のsystemログにもテンプレ名が残らないため、実際に何通出たかは取得できません。",
   "LPアクセス数とCV数（受注ベース）は実測です。スプレッドシート（GAS_IR_RAW_ECF）由来のECforce LPデータ（全期間）を、配信URLマスタと同じ識別子で突き合わせています。ECforce側には人単位の集計が無いため、アクセス人数は「—」になります。",
   "**開封数は取得できません。** LINEが提供していないため、ツールを変えても出せません。",
-  "全員向けの工程（Day4・11・15・18・22・24・25）は、通常経路とアマギフ経路で**同じ配信URL**を使っています。アクセスとCVは2経路の合計で、経路別には割れません。",
+  "全員向けの工程（Day4・11・15・18・22・24・25）は、3経路とも**同じ配信URL**を使っています。アクセスとCVは3経路の合計で、経路別には割れません。",
+  "経路はLINYのシナリオ名で分けています。2026-12-05に旧QR・新QR/アマギフの名前が変わっており、systemログはイベントが起きた時点の名前で残るため、リネーム前の名前（「SICKS提案用」「SICKS提案用（アマギフ経由）」）も同じ経路に寄せています。",
   "リッチメニューのURLは工程の配信ではないため、フロー図には入れず下に別枠で出しています。",
   "分岐のある工程（Day0・2・7・20）の分母は**診断に回答した人だけ**です。シナリオを開始しても診断に答えていない人はどの分岐にも入らないため、工程の人数を足しても開始人数には届きません。経路ごとに開始人数と回答人数を併記しています。",
   "工程のブロックは「その工程の配信が原因」ではありません。**その工程まで来て、次の工程の前に離脱した人数**です。窓はシナリオ開始からの経過日数で切っています（最後の工程は以降すべて）。",
@@ -123,18 +125,23 @@ router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
       blocks: sources.blocks,
       asOf,
     });
+    const notes = [...NOTES];
+    const unknown = unknownScenarioNames(sources.scenarioCounts.map((s) => s.name));
+    if (unknown.length) {
+      notes.push(`**経路に振り分けられないシナリオがあります：${unknown.join("・")}。** 集計から外れています。LINY側でシナリオを追加・改名した可能性があります。`);
+    }
     const payload = {
       nodes: nodes.map((node) => ({ ...node, choice: node.choice ?? null })),
-      normalDays: routeDays("normal"),
-      amagiftDays: routeDays("amagift"),
-      otherDays: routeDays("other"),
+      v3Days: routeDays("v3"),
+      oldqrDays: routeDays("oldqr"),
+      newqrDays: routeDays("newqr"),
       routeSummaries: routeSummaries(sources.starts, sources.choices),
       blockCohorts: blockCohorts(sources.friends, sources.blocks,
         { grain: "week", windows: BLOCK_WINDOWS, asOf }),
       scenarioCounts: sources.scenarioCounts,
       richMenu: derived.richMenu,
       unmatchedIdentifiers: derived.unmatched,
-      notes: NOTES,
+      notes,
       asOf,
     };
     res.json(GetLinyScenarioFlowResponse.parse(payload));

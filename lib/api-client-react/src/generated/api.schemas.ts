@@ -193,9 +193,9 @@ export type LinyScenarioFlowNodeRoute =
   (typeof LinyScenarioFlowNodeRoute)[keyof typeof LinyScenarioFlowNodeRoute];
 
 export const LinyScenarioFlowNodeRoute = {
-  normal: "normal",
-  amagift: "amagift",
-  other: "other",
+  v3: "v3",
+  oldqr: "oldqr",
+  newqr: "newqr",
 } as const;
 
 export type LinyScenarioFlowNodeBranch =
@@ -246,9 +246,9 @@ export type LinyScenarioFlowResponseRouteSummariesItemRoute =
   (typeof LinyScenarioFlowResponseRouteSummariesItemRoute)[keyof typeof LinyScenarioFlowResponseRouteSummariesItemRoute];
 
 export const LinyScenarioFlowResponseRouteSummariesItemRoute = {
-  normal: "normal",
-  amagift: "amagift",
-  other: "other",
+  v3: "v3",
+  oldqr: "oldqr",
+  newqr: "newqr",
 } as const;
 
 export type LinyScenarioFlowResponseRouteSummariesItem = {
@@ -281,9 +281,9 @@ export type LinyScenarioFlowResponseRichMenuItem = {
 
 export interface LinyScenarioFlowResponse {
   nodes: LinyScenarioFlowNode[];
-  normalDays: number[];
-  amagiftDays: number[];
-  otherDays: number[];
+  v3Days: number[];
+  oldqrDays: number[];
+  newqrDays: number[];
   routeSummaries: LinyScenarioFlowResponseRouteSummariesItem[];
   /** Block rate by friend-add week; denominator differs per window */
   blockCohorts: LinyScenarioFlowResponseBlockCohortsItem[];

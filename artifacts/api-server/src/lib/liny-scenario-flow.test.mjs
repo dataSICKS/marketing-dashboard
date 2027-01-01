@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   FLOW_NODES, BRANCH_CHOICES, RESULT_TYPES, routeDays, flowMetrics,
-  SCENARIO_NORMAL, SCENARIO_AMAGIFT, deriveIdentifiers, routeSummaries,
+  SCENARIO_V3, SCENARIO_OLDQR, SCENARIO_NEWQR,
+  SCENARIO_OLDQR_BEFORE_RENAME, SCENARIO_NEWQR_BEFORE_RENAME,
+  unknownScenarioNames, deriveIdentifiers, routeSummaries,
   isIsoDate, jstDateFromIso, isDateInRange, effectiveAsOfForRange,
 } from "./liny-scenario-flow.ts";
 
@@ -10,54 +12,54 @@ const start = (friendId, scenarioName, startedAt) => ({ friendId, scenarioName, 
 const access = (friendId, identifier, accessedAt) => ({ friendId, identifier, accessedAt });
 
 test("図の工程はFigmaのフロー図と同じ構造になっている", () => {
-  // 通常経路は Day 0/1/2/4/7/11/15/18/20/22/24/25（Day1は未回答者への引き上げ）
-  assert.deepEqual(routeDays("normal"), [0, 1, 2, 4, 7, 11, 15, 18, 20, 22, 24, 25]);
-  // アマギフ経路は診断に入らないので分岐のDay(2/7/20)もDay1も無い
-  assert.deepEqual(routeDays("amagift"), [0, 4, 11, 15, 18, 22, 24, 25]);
+  // V3・旧QRは Day 0/1/2/4/7/11/15/18/20/22/24/25（Day1は未回答者への引き上げ）
+  assert.deepEqual(routeDays("v3"), [0, 1, 2, 4, 7, 11, 15, 18, 20, 22, 24, 25]);
+  // 新QR/アマギフは診断に入らないので分岐のDay(2/7/20)もDay1も無い
+  assert.deepEqual(routeDays("newqr"), [0, 4, 11, 15, 18, 22, 24, 25]);
 });
 
 test("分岐のある工程は4本に割れる。全員向けは1本", () => {
-  const d2 = FLOW_NODES.filter((n) => n.route === "normal" && n.day === 2);
+  const d2 = FLOW_NODES.filter((n) => n.route === "v3" && n.day === 2);
   assert.equal(d2.length, 4);
   assert.deepEqual(d2.map((n) => n.choice), [...BRANCH_CHOICES.q1]);
-  assert.equal(FLOW_NODES.filter((n) => n.route === "normal" && n.day === 4).length, 1);
-  assert.equal(FLOW_NODES.filter((n) => n.route === "normal" && n.day === 7)[0].branch, "q2");
-  assert.equal(FLOW_NODES.filter((n) => n.route === "normal" && n.day === 20)[0].branch, "q3");
+  assert.equal(FLOW_NODES.filter((n) => n.route === "v3" && n.day === 4).length, 1);
+  assert.equal(FLOW_NODES.filter((n) => n.route === "v3" && n.day === 7)[0].branch, "q2");
+  assert.equal(FLOW_NODES.filter((n) => n.route === "v3" && n.day === 20)[0].branch, "q3");
 });
 
 test("Day0は診断結果タイプの名前で見せる", () => {
-  const d0 = FLOW_NODES.filter((n) => n.route === "normal" && n.day === 0);
+  const d0 = FLOW_NODES.filter((n) => n.route === "v3" && n.day === 0);
   assert.deepEqual(d0.map((n) => n.label), [...RESULT_TYPES]);
   assert.equal(d0[0].branch, "q1");   // 分岐の根拠はQ1
 });
 
-test("アマギフ経路のDay0だけ内容が違う", () => {
-  const node = FLOW_NODES.find((n) => n.id === "amagift-d0");
+test("新QR/アマギフのDay0だけ内容が違う", () => {
+  const node = FLOW_NODES.find((n) => n.id === "newqr-d0");
   assert.equal(node.label, "あいさつ・アマギフ受取");
   assert.equal(node.branch, "all");
 });
 
 test("配信数はシナリオ開始からN日が経過した人だけ数える", () => {
   const starts = [
-    start(1, SCENARIO_NORMAL, "2026-11-24T00:00:00Z"),   // 7日経過
-    start(2, SCENARIO_NORMAL, "2026-11-30T00:00:00Z"),   // 1日しか経っていない
+    start(1, SCENARIO_V3, "2026-11-24T00:00:00Z"),   // 7日経過
+    start(2, SCENARIO_V3, "2026-11-30T00:00:00Z"),   // 1日しか経っていない
   ];
   const rows = flowMetrics({
     starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {},
     asOf: "2026-12-01T00:00:00Z",
   });
-  const d4 = rows.find((r) => r.id === "normal-d4");
+  const d4 = rows.find((r) => r.id === "v3-d4");
   assert.equal(d4.reached, 1);
   assert.equal(d4.pending, 1);        // まだ伸びる
-  const d0 = rows.find((r) => r.id === "normal-d0-q1-1");
+  const d0 = rows.find((r) => r.id === "v3-d0-q1-1");
   assert.equal(d0.pending, 0);        // Day0は全員到達済み
-  const d11 = rows.find((r) => r.id === "normal-d11");
+  const d11 = rows.find((r) => r.id === "v3-d11");
   assert.equal(d11.reached, 0);
   assert.equal(d11.pending, 2);
 });
 
 test("分岐の工程はその選択肢を選んだ人だけが分母になる", () => {
-  const starts = [1, 2, 3].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const starts = [1, 2, 3].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
   const choices = [
     { friendId: 1, q1: "磨き残し対策" },
     { friendId: 2, q1: "磨き残し対策" },
@@ -66,14 +68,14 @@ test("分岐の工程はその選択肢を選んだ人だけが分母になる",
   const rows = flowMetrics({
     starts, choices, accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z",
   });
-  assert.equal(rows.find((r) => r.id === "normal-d2-q1-1").reached, 2);
-  assert.equal(rows.find((r) => r.id === "normal-d2-q1-3").reached, 1);
-  assert.equal(rows.find((r) => r.id === "normal-d2-q1-2").reached, 0);
-  assert.equal(rows.find((r) => r.id === "normal-d4").reached, 3);  // 全員向けは分岐しない
+  assert.equal(rows.find((r) => r.id === "v3-d2-q1-1").reached, 2);
+  assert.equal(rows.find((r) => r.id === "v3-d2-q1-3").reached, 1);
+  assert.equal(rows.find((r) => r.id === "v3-d2-q1-2").reached, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d4").reached, 3);  // 全員向けは分岐しない
 });
 
 test("Day1の引き上げ配信は診断に答えなかった人だけが分母になる", () => {
-  const starts = [1, 2, 3].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const starts = [1, 2, 3].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
   const choices = [
     { friendId: 1, q1: "磨き残し対策" },
     { friendId: 2, q1: "ラクに続ける歯磨き" },
@@ -82,31 +84,31 @@ test("Day1の引き上げ配信は診断に答えなかった人だけが分母�
   const rows = flowMetrics({
     starts, choices, accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z",
   });
-  const d1 = rows.find((r) => r.id === "normal-d1");
+  const d1 = rows.find((r) => r.id === "v3-d1");
   assert.equal(d1.unanswered, true);
   assert.equal(d1.reached, 1);                                      // 未回答の1人だけ
-  assert.equal(rows.find((r) => r.id === "normal-d4").reached, 3);  // 全員向けは減らない
-  assert.equal(rows.find((r) => r.id === "other-d1").unanswered, true);
-  assert.equal(rows.find((r) => r.id === "amagift-d1"), undefined); // 診断に入らない経路には無い
+  assert.equal(rows.find((r) => r.id === "v3-d4").reached, 3);  // 全員向けは減らない
+  assert.equal(rows.find((r) => r.id === "oldqr-d1").unanswered, true);
+  assert.equal(rows.find((r) => r.id === "newqr-d1"), undefined); // 診断に入らない経路には無い
 });
 
 test("経路が違う人は混ざらない", () => {
-  const starts = [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"),
-                  start(2, SCENARIO_AMAGIFT, "2026-11-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z"),
+                  start(2, SCENARIO_NEWQR, "2026-11-01T00:00:00Z")];
   const rows = flowMetrics({ starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z" });
-  assert.equal(rows.find((r) => r.id === "normal-d4").reached, 1);
-  assert.equal(rows.find((r) => r.id === "amagift-d4").reached, 1);
+  assert.equal(rows.find((r) => r.id === "v3-d4").reached, 1);
+  assert.equal(rows.find((r) => r.id === "newqr-d4").reached, 1);
 });
 
 test("同じシナリオに入り直しても最初の開始を使う", () => {
-  const starts = [start(1, SCENARIO_NORMAL, "2026-11-25T00:00:00Z"),
-                  start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-11-25T00:00:00Z"),
+                  start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];
   const rows = flowMetrics({ starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z" });
-  assert.equal(rows.find((r) => r.id === "normal-d25").reached, 1);
+  assert.equal(rows.find((r) => r.id === "v3-d25").reached, 1);
 });
 
 test("クリック数とCV数を識別子で突き合わせる", () => {
-  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
   const accesses = [
     access(1, "kisekino_haburashi_LINE_D_all_q1", "2026-11-12T00:00:00Z"),
     access(1, "kisekino_haburashi_LINE_D_all_q1", "2026-11-13T00:00:00Z"),  // 同じ人が2回
@@ -116,10 +118,10 @@ test("クリック数とCV数を識別子で突き合わせる", () => {
   const rows = flowMetrics({
     starts, choices: [], accesses,
     cvByIdentifier: { "kisekino_haburashi_LINE_D_all_q1": 1 },
-    identifiers: { "normal-d11": ["kisekino_haburashi_LINE_D_all_q1"] },
+    identifiers: { "v3-d11": ["kisekino_haburashi_LINE_D_all_q1"] },
     asOf: "2026-12-01T00:00:00Z",
   });
-  const d11 = rows.find((r) => r.id === "normal-d11");
+  const d11 = rows.find((r) => r.id === "v3-d11");
   assert.equal(d11.measured, true);
   assert.equal(d11.reached, 4);
   assert.equal(d11.clicks, 3);          // 延べ
@@ -132,31 +134,31 @@ test("クリック数とCV数を識別子で突き合わせる", () => {
 
 test("識別子が無い工程は『0件』ではなく『未計測』にする", () => {
   // 計測URLとして登録していないURLはログに出ない。クリックがあっても0に見える。
-  const starts = [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];
   const rows = flowMetrics({ starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z" });
-  const node = rows.find((r) => r.id === "normal-d15");
+  const node = rows.find((r) => r.id === "v3-d15");
   assert.equal(node.measured, false);
   assert.equal(node.clicks, 0);
   assert.deepEqual(node.identifiers, []);
 });
 
 test("1つの工程に識別子を複数ぶら下げられる", () => {
-  const starts = [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];
   const rows = flowMetrics({
     starts, choices: [],
     accesses: [access(1, "a", "2026-11-05T00:00:00Z"), access(1, "b", "2026-11-06T00:00:00Z")],
     cvByIdentifier: { a: 2, b: 3 },
-    identifiers: { "normal-d4": ["a", "b"] },
+    identifiers: { "v3-d4": ["a", "b"] },
     asOf: "2026-12-01T00:00:00Z",
   });
-  const d4 = rows.find((r) => r.id === "normal-d4");
+  const d4 = rows.find((r) => r.id === "v3-d4");
   assert.equal(d4.clicks, 2);
   assert.equal(d4.cv, 5);
 });
 
 test("分母が0なら率はnullにする（0%と出さない）", () => {
   const rows = flowMetrics({ starts: [], choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z" });
-  const node = rows.find((r) => r.id === "normal-d4");
+  const node = rows.find((r) => r.id === "v3-d4");
   assert.equal(node.reached, 0);
   assert.equal(node.clickRate, null);
   assert.equal(node.cvr, null);
@@ -164,12 +166,12 @@ test("分母が0なら率はnullにする（0%と出さない）", () => {
 });
 
 test("識別子の無いアクセス行は無視する", () => {
-  const starts = [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];
   const rows = flowMetrics({
     starts, choices: [], accesses: [access(1, null, "2026-11-05T00:00:00Z")],
-    cvByIdentifier: {}, identifiers: { "normal-d4": ["a"] }, asOf: "2026-12-01T00:00:00Z",
+    cvByIdentifier: {}, identifiers: { "v3-d4": ["a"] }, asOf: "2026-12-01T00:00:00Z",
   });
-  assert.equal(rows.find((r) => r.id === "normal-d4").clicks, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d4").clicks, 0);
 });
 
 // --- 配信URLマスタからの自動導出（実データの27本で検算） ---
@@ -214,54 +216,57 @@ test("実データの27本すべてが工程かリッチメニューに割り当
   assert.equal(assigned.length, 53);
 });
 
-test("その他経路は通常・アマギフ以外のSICKS提案用シナリオを1経路にまとめて集計する", () => {
+test("2026-12-05のリネーム前後を同じ経路にまとめる", () => {
+  // systemログはイベント時点の名前で残るので、1人の進行が新旧2つの名前にまたがる
   const starts = [
-    start(1, "SICKS提案用（旧QR）", "2026-11-24T05:00:00Z"),
-    start(1, "SICKS提案用（新QR/アマギフ）", "2026-11-25T05:00:00Z"),
-    start(2, "SICKS提案用（新QR/アマギフ）", "2026-11-24T05:00:00Z"),
+    start(1, SCENARIO_OLDQR_BEFORE_RENAME, "2026-11-24T05:00:00Z"),
+    start(1, SCENARIO_OLDQR, "2026-12-06T05:00:00Z"),
+    start(2, SCENARIO_NEWQR_BEFORE_RENAME, "2026-11-24T05:00:00Z"),
     start(3, "利用なし_子どもなし", "2026-11-24T05:00:00Z"),
   ];
-  const choices = [{ friendId: 1, q1: "磨き残し対策" }];
-  const summaries = routeSummaries(starts, choices);
-  const otherSummary = summaries.find((s) => s.route === "other");
-  assert.deepEqual(otherSummary, { route: "other", started: 2, branched: 1, branchRate: 0.5 });
+  const summaries = routeSummaries(starts, []);
+  // 旧名と新名で2回 started しても1人
+  assert.equal(summaries.find((s) => s.route === "oldqr").started, 1);
+  assert.equal(summaries.find((s) => s.route === "newqr").started, 1);
+  assert.equal(summaries.find((s) => s.route === "v3").started, 0);
 
   const metrics = flowMetrics({
-    starts,
-    choices,
-    accesses: [],
-    cvByIdentifier: {},
-    identifiers: {},
+    starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {},
     asOf: "2026-11-30T00:00:00Z",
   });
-  const otherDay4 = metrics.find((m) => m.id === "other-d4");
-  const otherDay0Q1 = metrics.find((m) => m.id === "other-d0-q1-1");
-  assert.equal(otherDay4?.reached, 2);
-  assert.equal(otherDay0Q1?.reached, 1);
+  // 旧名の開始日時で数える（リネーム後の行に寄せ直さない）
+  assert.equal(metrics.find((m) => m.id === "oldqr-d4").reached, 1);
+  assert.equal(metrics.find((m) => m.id === "newqr-d4").reached, 1);
+});
+
+test("対応表に無いSICKS提案用シナリオは拾って知らせる", () => {
+  const names = ["SICKS提案用（V3）", "SICKS提案用（仮）", "利用なし_子どもなし", "SICKS提案用（仮）"];
+  assert.deepEqual(unknownScenarioNames(names), ["SICKS提案用（仮）"]);
+  assert.deepEqual(unknownScenarioNames([SCENARIO_V3, SCENARIO_OLDQR, SCENARIO_NEWQR]), []);
 });
 
 test("q3は識別子の番号順と選択肢の並びが一致しない。contentで引けていること", () => {
   // _1=交換時期忘れ=「覚えてない」(4番目)、_3=毛先広がり=「毛先が開いて」(3番目)
   const { byNode } = deriveIdentifiers(REAL_PACKS);
-  assert.deepEqual(byNode["normal-d20-q3-4"], ["..._20d_q3_1"]);  // 覚えてない
-  assert.deepEqual(byNode["normal-d20-q3-1"], ["..._20d_q3_2"]);  // 1ヶ月 = 交換サイン
-  assert.deepEqual(byNode["normal-d20-q3-3"], ["..._20d_q3_3"]);  // 毛先が開いて
-  assert.deepEqual(byNode["normal-d20-q3-2"], ["..._20d_q3_4"]);  // 2〜3ヶ月 = 同じ歯ブラシ
+  assert.deepEqual(byNode["v3-d20-q3-4"], ["..._20d_q3_1"]);  // 覚えてない
+  assert.deepEqual(byNode["v3-d20-q3-1"], ["..._20d_q3_2"]);  // 1ヶ月 = 交換サイン
+  assert.deepEqual(byNode["v3-d20-q3-3"], ["..._20d_q3_3"]);  // 毛先が開いて
+  assert.deepEqual(byNode["v3-d20-q3-2"], ["..._20d_q3_4"]);  // 2〜3ヶ月 = 同じ歯ブラシ
 });
 
 test("Day0の診断結果はQ1の対応表で引く", () => {
   const { byNode } = deriveIdentifiers(REAL_PACKS);
-  assert.deepEqual(byNode["normal-d0-q1-1"], ["..._0d_result_1"]);  // 磨き残し対策
-  assert.deepEqual(byNode["normal-d0-q1-2"], ["..._0d_result_2"]);  // 歯茎ケア=力を入れすぎない
-  assert.deepEqual(byNode["normal-d0-q1-4"], ["..._0d_result_4"]);  // しっかり派=歯ブラシ交換習慣
+  assert.deepEqual(byNode["v3-d0-q1-1"], ["..._0d_result_1"]);  // 磨き残し対策
+  assert.deepEqual(byNode["v3-d0-q1-2"], ["..._0d_result_2"]);  // 歯茎ケア=力を入れすぎない
+  assert.deepEqual(byNode["v3-d0-q1-4"], ["..._0d_result_4"]);  // しっかり派=歯ブラシ交換習慣
 });
 
 test("全員向けの工程はアマギフ経路にも同じ識別子が付く（URLが共通のため）", () => {
   const { byNode } = deriveIdentifiers(REAL_PACKS);
-  assert.deepEqual(byNode["normal-d11"], ["..._11d_all"]);
-  assert.deepEqual(byNode["amagift-d11"], ["..._11d_all"]);
+  assert.deepEqual(byNode["v3-d11"], ["..._11d_all"]);
+  assert.deepEqual(byNode["newqr-d11"], ["..._11d_all"]);
   // アマギフ経路に無い工程（Day2/7/20）には付かない
-  assert.equal(byNode["amagift-d2"], undefined);
+  assert.equal(byNode["newqr-d2"], undefined);
 });
 
 test("リッチメニューのURLは工程に混ぜない（配信ではないため）", () => {
@@ -290,24 +295,26 @@ test("経路ごとの開始人数と、診断に回答した人数を分けて�
   // 開始しただけで診断に答えていない人は、分岐のある工程の分母に入らない。
   // 両方出さないと「なぜ工程の数を足しても開始人数に届かないのか」が分からない。
   const starts = [
-    ...[1, 2, 3].map((i) => start(i, SCENARIO_NORMAL, "2026-11-24T00:00:00Z")),
-    ...[4, 5].map((i) => start(i, SCENARIO_AMAGIFT, "2026-11-24T00:00:00Z")),
+    ...[1, 2, 3].map((i) => start(i, SCENARIO_V3, "2026-11-24T00:00:00Z")),
+    ...[4, 5].map((i) => start(i, SCENARIO_NEWQR, "2026-11-24T00:00:00Z")),
   ];
   const choices = [{ friendId: 1, q1: "磨き残し対策" }, { friendId: 2, q1: "ラクに続ける歯磨き" }];
-  const [normal, amagift] = routeSummaries(starts, choices);
-  assert.equal(normal.started, 3);
-  assert.equal(normal.branched, 2);          // 3人目は未回答
-  assert.ok(Math.abs(normal.branchRate - 2 / 3) < 1e-9);
-  // アマギフ経路は診断に入らないので分岐の概念が無い
-  assert.equal(amagift.started, 2);
-  assert.equal(amagift.branched, 2);
-  assert.equal(amagift.branchRate, 1);
+  const summaries = routeSummaries(starts, choices);
+  const v3 = summaries.find((s) => s.route === "v3");
+  const newqr = summaries.find((s) => s.route === "newqr");
+  assert.equal(v3.started, 3);
+  assert.equal(v3.branched, 2);          // 3人目は未回答
+  assert.ok(Math.abs(v3.branchRate - 2 / 3) < 1e-9);
+  // 新QR/アマギフは診断に入らないので分岐の概念が無い
+  assert.equal(newqr.started, 2);
+  assert.equal(newqr.branched, 2);
+  assert.equal(newqr.branchRate, 1);
 });
 
 test("開始者が0なら回答率はnull", () => {
-  const [normal] = routeSummaries([], []);
-  assert.equal(normal.started, 0);
-  assert.equal(normal.branchRate, null);
+  const [v3] = routeSummaries([], []);
+  assert.equal(v3.started, 0);
+  assert.equal(v3.branchRate, null);
 });
 
 // --- 工程別のブロック（離脱） ---
@@ -315,7 +322,7 @@ const blk = (friendId, blockedAt) => ({ friendId, blockedAt });
 
 test("ブロックを到達した工程の窓に振り分ける", () => {
   // 通常経路の工程は 0/2/4/7/... なので、Day2の窓は[2,4)、Day4の窓は[4,7)
-  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
   const blocks = [
     blk(1, "2026-11-01T06:00:00Z"),  // 0.25日後 → Day0の窓[0,2)
     blk(2, "2026-11-04T00:00:00Z"),  // 3日後    → Day2の窓[2,4)
@@ -325,10 +332,10 @@ test("ブロックを到達した工程の窓に振り分ける", () => {
     starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
     asOf: "2026-12-01T00:00:00Z",
   });
-  const sumAt = (day) => rows.filter((r) => r.route === "normal" && r.day === day)
+  const sumAt = (day) => rows.filter((r) => r.route === "v3" && r.day === day)
     .reduce((sum, r) => sum + r.blocked, 0);
-  assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 1);   // 5日後の1人
-  assert.equal(rows.find((r) => r.id === "normal-d4").blockRate, 1 / 4);
+  assert.equal(rows.find((r) => r.id === "v3-d4").blocked, 1);   // 5日後の1人
+  assert.equal(rows.find((r) => r.id === "v3-d4").blockRate, 1 / 4);
   assert.equal(sumAt(7), 0);
   // Day0・Day2は分岐なので、診断に答えていない人はどの分岐にも入らず数えられない
   assert.equal(sumAt(0), 0);
@@ -336,62 +343,62 @@ test("ブロックを到達した工程の窓に振り分ける", () => {
 });
 
 test("最後の工程の窓は上限なし（Day25以降のブロックも拾う）", () => {
-  const starts = [start(1, SCENARIO_NORMAL, "2026-01-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-01-01T00:00:00Z")];
   const blocks = [blk(1, "2026-06-01T00:00:00Z")];   // 151日後
   const rows = flowMetrics({
     starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
     asOf: "2026-12-01T00:00:00Z",
   });
-  assert.equal(rows.find((r) => r.id === "normal-d25").blocked, 1);
-  assert.equal(rows.find((r) => r.id === "normal-d24").blocked, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d25").blocked, 1);
+  assert.equal(rows.find((r) => r.id === "v3-d24").blocked, 0);
 });
 
 test("分岐の工程ではその選択肢の人のブロックだけ数える", () => {
-  const starts = [1, 2].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const starts = [1, 2].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
   const choices = [{ friendId: 1, q1: "磨き残し対策" }, { friendId: 2, q1: "ラクに続ける歯磨き" }];
   const blocks = [blk(1, "2026-11-04T00:00:00Z")];   // 3日後 → Day2の窓
   const rows = flowMetrics({
     starts, choices, accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
     asOf: "2026-12-01T00:00:00Z",
   });
-  assert.equal(rows.find((r) => r.id === "normal-d2-q1-1").blocked, 1);
-  assert.equal(rows.find((r) => r.id === "normal-d2-q1-3").blocked, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d2-q1-1").blocked, 1);
+  assert.equal(rows.find((r) => r.id === "v3-d2-q1-3").blocked, 0);
 });
 
 test("同じ友だちが複数回ブロックしていても初回だけ使う", () => {
-  const starts = [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")];
+  const starts = [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")];
   const blocks = [blk(1, "2026-11-10T00:00:00Z"), blk(1, "2026-11-04T00:00:00Z")];
   const rows = flowMetrics({
     starts, choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, blocks,
     asOf: "2026-12-01T00:00:00Z",
   });
   // 初回は3日後なのでDay2の窓に入る。Day4には入らない（後の10日後を使っていない証拠）
-  assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d4").blocked, 0);
   // Day2は分岐で、この友だちは診断未回答なのでどの分岐にも入らない
   assert.equal(rows.filter((r) => r.day === 2).reduce((sum, r) => sum + r.blocked, 0), 0);
 });
 
 test("blocks を渡さなければ blocked は0になる", () => {
   const rows = flowMetrics({
-    starts: [start(1, SCENARIO_NORMAL, "2026-11-01T00:00:00Z")],
+    starts: [start(1, SCENARIO_V3, "2026-11-01T00:00:00Z")],
     choices: [], accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z",
   });
-  assert.equal(rows.find((r) => r.id === "normal-d4").blocked, 0);
-  assert.equal(rows.find((r) => r.id === "normal-d4").blockRate, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d4").blocked, 0);
+  assert.equal(rows.find((r) => r.id === "v3-d4").blockRate, 0);
 });
 
 test("clicksByIdentifier を渡すとECforce LPアクセス数からクリックとCVRを計算する", () => {
-  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const starts = [1, 2, 3, 4].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
   const rows = flowMetrics({
     starts,
     choices: [{ friendId: 1, q1: "磨き残し対策" }],
     accesses: [],
     clicksByIdentifier: { "id_1": 93, "id_2": 7 },
     cvByIdentifier: { "id_1": 5, "id_2": 0 },
-    identifiers: { "normal-d0-q1-1": ["id_1", "id_2"] },
+    identifiers: { "v3-d0-q1-1": ["id_1", "id_2"] },
     asOf: "2026-12-01T00:00:00Z",
   });
-  const d0 = rows.find((r) => r.id === "normal-d0-q1-1");
+  const d0 = rows.find((r) => r.id === "v3-d0-q1-1");
   assert.equal(d0.measured, true);
   assert.equal(d0.clicks, 100);
   assert.equal(d0.clickFriends, 0);

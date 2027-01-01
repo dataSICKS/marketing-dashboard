@@ -2,9 +2,9 @@
  * 診断シナリオのフロー図と、工程ごとの 配信数 / クリック数 / CV数 / CVR。
  *
  * 図の構造は Figma のフロー図（board flpzQZCqmw4KHHouwQp9J2）を2026-12-01に読んで写したもの。
- * シナリオは2本で、LINYの systemログに出てくる名前と一致する。
- *   - `SICKS提案用`             … 通常経路。Day2/7/20 に診断回答による4分岐がある
- *   - `SICKS提案用（アマギフ経由）` … アマギフQR経由。分岐なし・Day2/7/20 は配信しない
+ * Figma は2本立てで、経路3本のうち V3 と旧QR が同じ図を使う。
+ *   - `v3` / `oldqr` … 診断回答による4分岐がある（Day0/2/7/20）。未回答者にはDay1の引き上げ
+ *   - `newqr`        … アマギフ受取から始まる。分岐なし・Day1/2/7/20 は配信しない
  *
  * **数字の出どころと確度が工程ごとに違う。画面に必ず出すこと。**
  *   - 配信数   … ⚠️ **理論値**。シナリオ開始からN日が経過した人を数える。
@@ -19,16 +19,40 @@
 import type { ShindanBranch } from "./liny-scenario.ts";
 
 export const SCENARIO_PREFIX = "SICKS提案用";
-export const SCENARIO_NORMAL = "SICKS提案用";
-export const SCENARIO_AMAGIFT = "SICKS提案用（アマギフ経由）";
 
-export type FlowRoute = "normal" | "amagift" | "other";
+export const SCENARIO_V3 = "SICKS提案用（V3）";
+export const SCENARIO_OLDQR = "SICKS提案用（旧QR）";
+export const SCENARIO_NEWQR = "SICKS提案用（新QR/アマギフ）";
+/** 2026-12-05にリネームされる前の名前。 */
+export const SCENARIO_OLDQR_BEFORE_RENAME = "SICKS提案用";
+export const SCENARIO_NEWQR_BEFORE_RENAME = "SICKS提案用（アマギフ経由）";
+
+export type FlowRoute = "v3" | "oldqr" | "newqr";
+
+/**
+ * 2026-12-05に旧QR・新QRのシナリオ名を変えている。systemログはイベントが起きた時点の
+ * 名前で残るので、1人の進行が新旧2つの名前にまたがる（11月に開始した人の完了ログは新名側）。
+ * 旧名を同じ経路に寄せないと「開始したのに完了0」「開始していないのに完了が出る」になる。
+ */
+export const SCENARIO_ROUTES: Readonly<Record<string, FlowRoute>> = {
+  [SCENARIO_V3]: "v3",
+  [SCENARIO_OLDQR]: "oldqr",
+  [SCENARIO_OLDQR_BEFORE_RENAME]: "oldqr",
+  [SCENARIO_NEWQR]: "newqr",
+  [SCENARIO_NEWQR_BEFORE_RENAME]: "newqr",
+};
+
+export const SCENARIO_NAMES: readonly string[] = Object.keys(SCENARIO_ROUTES);
 
 export function classifyScenarioRoute(scenarioName: string): FlowRoute | null {
-  if (scenarioName === SCENARIO_NORMAL) return "normal";
-  if (scenarioName === SCENARIO_AMAGIFT) return "amagift";
-  if (scenarioName.startsWith(SCENARIO_PREFIX)) return "other";
-  return null;
+  return SCENARIO_ROUTES[scenarioName] ?? null;
+}
+
+/**
+ * 対応表に無い「SICKS提案用〜」。またリネームされたときに黙って集計から消えるのを防ぐ。
+ */
+export function unknownScenarioNames(names: readonly string[]): string[] {
+  return [...new Set(names.filter((n) => n.startsWith(SCENARIO_PREFIX) && !(n in SCENARIO_ROUTES)))].sort();
 }
 
 export interface FlowNode {
@@ -131,10 +155,10 @@ export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentif
       continue;
     }
     if (branch === "all") {
-      const ok = push(`normal-d${day}`, row.identifier);
-      // アマギフ経路・その他経路にも同じ工程があるなら同じURLを使っている
-      push(`amagift-d${day}`, row.identifier);
-      push(`other-d${day}`, row.identifier);
+      const ok = push(`v3-d${day}`, row.identifier);
+      // 3経路とも同じ工程には同じURLを使っている
+      push(`oldqr-d${day}`, row.identifier);
+      push(`newqr-d${day}`, row.identifier);
       if (!ok) unmatched.push(row.identifier);
       continue;
     }
@@ -142,8 +166,8 @@ export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentif
     const question = branch === "result" ? "q1" : branch;
     const choice = CONTENT_TO_CHOICE[question][content];
     const index = choice ? BRANCH_CHOICES[question].indexOf(choice) : -1;
-    const ok = index >= 0 && push(`normal-d${day}-${question}-${index + 1}`, row.identifier);
-    if (ok) push(`other-d${day}-${question}-${index + 1}`, row.identifier);
+    const ok = index >= 0 && push(`v3-d${day}-${question}-${index + 1}`, row.identifier);
+    if (ok) push(`oldqr-d${day}-${question}-${index + 1}`, row.identifier);
     if (!ok) {
       unmatched.push(row.identifier);
     }
@@ -181,7 +205,7 @@ const AMAGIFT_DAY0: StepSpec = { day: 0, branch: "all", label: "あいさつ・�
 
 function buildNodes(): FlowNode[] {
   const nodes: FlowNode[] = [];
-  for (const route of ["normal", "other"] as const) {
+  for (const route of ["v3", "oldqr"] as const) {
     for (const step of STEPS) {
       if (step.branch === "all") {
         nodes.push({ id: `${route}-d${step.day}`, day: step.day, route, branch: "all", label: step.label, column: 1.5, ...(step.unanswered ? { unanswered: true } : {}) });
@@ -202,10 +226,10 @@ function buildNodes(): FlowNode[] {
       });
     }
   }
-  nodes.push({ ...AMAGIFT_DAY0, id: "amagift-d0", route: "amagift", column: 1.5 });
+  nodes.push({ ...AMAGIFT_DAY0, id: "newqr-d0", route: "newqr", column: 1.5 });
   for (const step of STEPS) {
     if (!step.amagift) continue;
-    nodes.push({ id: `amagift-d${step.day}`, day: step.day, route: "amagift", branch: "all", label: step.label, column: 1.5 });
+    nodes.push({ id: `newqr-d${step.day}`, day: step.day, route: "newqr", branch: "all", label: step.label, column: 1.5 });
   }
   return nodes;
 }
@@ -342,15 +366,15 @@ export function routeSummaries(
   choices: readonly FriendChoices[],
 ): RouteSummary[] {
   const answered = new Set(choices.filter((c) => c.q1).map((c) => c.friendId));
-  const byRoute: Record<FlowRoute, Set<number>> = { normal: new Set(), amagift: new Set(), other: new Set() };
+  const byRoute: Record<FlowRoute, Set<number>> = { v3: new Set(), oldqr: new Set(), newqr: new Set() };
   for (const start of starts) {
     const route = classifyScenarioRoute(start.scenarioName);
     if (route) byRoute[route].add(start.friendId);
   }
-  return (["normal", "amagift", "other"] as const).map((route) => {
+  return (["v3", "oldqr", "newqr"] as const).map((route) => {
     const members = byRoute[route];
     // アマギフ経路は診断に入らないので分岐の概念が無い
-    const branched = route === "amagift"
+    const branched = route === "newqr"
       ? members.size
       : [...members].filter((id) => answered.has(id)).length;
     return {
@@ -390,7 +414,7 @@ export function flowMetrics(options: {
     const held = firstStart.get(key);
     if (held === undefined || at < held) firstStart.set(key, at);
   }
-  const byRoute: Record<FlowRoute, { friendId: number; startedAt: number }[]> = { normal: [], amagift: [], other: [] };
+  const byRoute: Record<FlowRoute, { friendId: number; startedAt: number }[]> = { v3: [], oldqr: [], newqr: [] };
   for (const [key, at] of firstStart) {
     const sep = key.indexOf(":");
     const friendId = Number(key.slice(0, sep));
@@ -407,8 +431,8 @@ export function flowMetrics(options: {
     if (held === undefined || at < held) firstBlock.set(block.friendId, at);
   }
   // 工程の窓の上端 = 次の工程のDay。最後の工程は上限なし
-  const nextDayOf: Record<FlowRoute, Map<number, number>> = { normal: new Map(), amagift: new Map(), other: new Map() };
-  for (const route of ["normal", "amagift", "other"] as const) {
+  const nextDayOf: Record<FlowRoute, Map<number, number>> = { v3: new Map(), oldqr: new Map(), newqr: new Map() };
+  for (const route of ["v3", "oldqr", "newqr"] as const) {
     const days = routeDays(route);
     days.forEach((day, index) => {
       nextDayOf[route].set(day, index + 1 < days.length ? days[index + 1] : Number.POSITIVE_INFINITY);
