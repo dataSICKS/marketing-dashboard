@@ -936,6 +936,7 @@ export const GetLinyScenarioFlowResponse = zod.object({
       zod.object({
         day: zod.number(),
         identifier: zod.string(),
+        route: zod.enum(["v3", "oldqr", "newqr"]),
       }),
     )
     .describe("Rich-menu URLs; not a scenario delivery, shown separately"),

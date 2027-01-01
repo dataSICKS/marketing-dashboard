@@ -1697,10 +1697,11 @@ components:
           description: Rich-menu URLs; not a scenario delivery, shown separately
           items:
             type: object
-            required: [day, identifier]
+            required: [day, identifier, route]
             properties:
               day: { type: integer }
               identifier: { type: string }
+              route: { type: string, enum: [v3, oldqr, newqr] }
         unmatchedIdentifiers:
           type: array
           description: Diagnostic URLs that could not be matched to a step

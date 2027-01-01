@@ -321,8 +321,8 @@ async function fetchRawLinyFlowSources(): Promise<RawLinyFlowSources> {
       "liny_scenario_event", "friend_id,scenario_name,event,occurred_at", (q) => q.order("occurred_at")),
     choicesPromise,
     fetchEcfLpAccessCv(),
-    pageAll<{ identifier: string; message_pack: string | null }>(
-      "line_url_master", "identifier,message_pack", (q) => q.order("identifier")),
+    pageAll<{ identifier: string; message_pack: string | null; route: string | null }>(
+      "line_url_master", "identifier,message_pack,route", (q) => q.order("identifier")),
     pageAll<{ friend_id: number; occurred_at: string }>(
       "liny_friend_event", "friend_id,occurred_at", (q) => q.eq("event", "block").order("occurred_at")),
     pageAll<{ friend_id: number; created_at: string; is_blocked: boolean }>(
@@ -333,7 +333,7 @@ async function fetchRawLinyFlowSources(): Promise<RawLinyFlowSources> {
     rawEvents,
     choices,
     ecfLpRows,
-    urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack })),
+    urlMaster: masterRows.map((m) => ({ identifier: m.identifier, messagePack: m.message_pack, route: m.route })),
     blockRows,
     friendRows,
   };

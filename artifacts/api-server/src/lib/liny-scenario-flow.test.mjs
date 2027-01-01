@@ -248,17 +248,47 @@ const REAL_PACKS = [
   ["24d_all_UGC＆定期訴求_shindan", "..._24d_all"],
   ["25d_all_定期引き上げラスト_shindan", "..._25d_all"],
   ["25d_all_リッチメニュー_shindan", "..._25d_all_rm"],
-].map(([messagePack, identifier]) => ({ identifier, messagePack }));
+].map(([messagePack, identifier]) => ({ identifier, messagePack, route: "旧QR" }));
+
+// 同じパック名のまま、経路ごとに別の識別子が発行されている（識別子の `_v3_` / `_new_`）
+const V3_PACKS = REAL_PACKS.map((row) => ({
+  ...row, route: "V3", identifier: row.identifier.replace("..._", "..._v3_"),
+}));
+const NEWQR_PACKS = REAL_PACKS
+  .filter((row) => /^\d+d_all_/.test(row.messagePack))
+  .map((row) => ({ ...row, route: "新QR（アマギフ）", identifier: row.identifier.replace("..._", "..._new_") }));
 
 test("実データの27本すべてが工程かリッチメニューに割り当たる", () => {
   const { byNode, richMenu, unmatched } = deriveIdentifiers(REAL_PACKS);
   assert.deepEqual(unmatched, []);
   assert.equal(richMenu.length, 4);                       // 2d / 11d / 18d / 25d
   assert.deepEqual(richMenu.map((r) => r.day), [2, 11, 18, 25]);
+  assert.ok(richMenu.every((r) => r.route === "oldqr"));
   const assigned = Object.values(byNode).flat();
-  // 23本の配信URL。全員向け7本はアマギフ経路にも、全23本はその他経路にも割り当てるので延べは53
+  // 23本の配信URL。経路名が「旧QR」なので旧QRにだけ入る（延べも23）
   assert.equal(new Set(assigned).size, 23);
-  assert.equal(assigned.length, 53);
+  assert.equal(assigned.length, 23);
+  assert.ok(Object.keys(byNode).every((id) => id.startsWith("oldqr-")));
+});
+
+test("パック名が同じでも経路名が違えば別の経路に入る（重複して数えない）", () => {
+  const { byNode } = deriveIdentifiers([...REAL_PACKS, ...V3_PACKS, ...NEWQR_PACKS]);
+  // Day11は3経路すべてにあるが、識別子は経路ごとに別物
+  assert.deepEqual(byNode["oldqr-d11"], ["..._11d_all"]);
+  assert.deepEqual(byNode["v3-d11"], ["..._v3_11d_all"]);
+  assert.deepEqual(byNode["newqr-d11"], ["..._new_11d_all"]);
+  // 同じ識別子が2つ以上の経路に入っていない
+  const all = Object.values(byNode).flat();
+  assert.equal(all.length, new Set(all).size);
+});
+
+test("経路名が対応表に無いURLは未割り当てに出す", () => {
+  const { byNode, unmatched } = deriveIdentifiers([
+    { identifier: "w", messagePack: "11d_all_定期便紹介_shindan", route: "ブランドサイト" },
+    { identifier: "v", messagePack: "11d_all_定期便紹介_shindan", route: null },
+  ]);
+  assert.deepEqual(byNode, {});
+  assert.deepEqual(unmatched, ["w", "v"]);
 });
 
 test("2026-12-05のリネーム前後を同じ経路にまとめる", () => {
@@ -293,25 +323,25 @@ test("対応表に無いSICKS提案用シナリオは拾って知らせる", () 
 test("q3は識別子の番号順と選択肢の並びが一致しない。contentで引けていること", () => {
   // _1=交換時期忘れ=「覚えてない」(4番目)、_3=毛先広がり=「毛先が開いて」(3番目)
   const { byNode } = deriveIdentifiers(REAL_PACKS);
-  assert.deepEqual(byNode["v3-d20-q3-4"], ["..._20d_q3_1"]);  // 覚えてない
-  assert.deepEqual(byNode["v3-d20-q3-1"], ["..._20d_q3_2"]);  // 1ヶ月 = 交換サイン
-  assert.deepEqual(byNode["v3-d20-q3-3"], ["..._20d_q3_3"]);  // 毛先が開いて
-  assert.deepEqual(byNode["v3-d20-q3-2"], ["..._20d_q3_4"]);  // 2〜3ヶ月 = 同じ歯ブラシ
+  assert.deepEqual(byNode["oldqr-d20-q3-4"], ["..._20d_q3_1"]);  // 覚えてない
+  assert.deepEqual(byNode["oldqr-d20-q3-1"], ["..._20d_q3_2"]);  // 1ヶ月 = 交換サイン
+  assert.deepEqual(byNode["oldqr-d20-q3-3"], ["..._20d_q3_3"]);  // 毛先が開いて
+  assert.deepEqual(byNode["oldqr-d20-q3-2"], ["..._20d_q3_4"]);  // 2〜3ヶ月 = 同じ歯ブラシ
 });
 
 test("Day0の診断結果はQ1の対応表で引く", () => {
   const { byNode } = deriveIdentifiers(REAL_PACKS);
-  assert.deepEqual(byNode["v3-d0-q1-1"], ["..._0d_result_1"]);  // 磨き残し対策
-  assert.deepEqual(byNode["v3-d0-q1-2"], ["..._0d_result_2"]);  // 歯茎ケア=力を入れすぎない
-  assert.deepEqual(byNode["v3-d0-q1-4"], ["..._0d_result_4"]);  // しっかり派=歯ブラシ交換習慣
+  assert.deepEqual(byNode["oldqr-d0-q1-1"], ["..._0d_result_1"]);  // 磨き残し対策
+  assert.deepEqual(byNode["oldqr-d0-q1-2"], ["..._0d_result_2"]);  // 歯茎ケア=力を入れすぎない
+  assert.deepEqual(byNode["oldqr-d0-q1-4"], ["..._0d_result_4"]);  // しっかり派=歯ブラシ交換習慣
 });
 
-test("全員向けの工程はアマギフ経路にも同じ識別子が付く（URLが共通のため）", () => {
-  const { byNode } = deriveIdentifiers(REAL_PACKS);
-  assert.deepEqual(byNode["v3-d11"], ["..._11d_all"]);
-  assert.deepEqual(byNode["newqr-d11"], ["..._11d_all"]);
-  // アマギフ経路に無い工程（Day2/7/20）には付かない
-  assert.equal(byNode["newqr-d2"], undefined);
+test("新QR/アマギフに無い工程（Day2/7/20）のURLは割り当てない", () => {
+  const { byNode, unmatched } = deriveIdentifiers([
+    { identifier: "n2", messagePack: "2d_q1_磨き残し対策_shindan", route: "新QR（アマギフ）" },
+  ]);
+  assert.equal(byNode["newqr-d2-q1-1"], undefined);
+  assert.deepEqual(unmatched, ["n2"]);
 });
 
 test("リッチメニューのURLは工程に混ぜない（配信ではないため）", () => {
@@ -322,8 +352,8 @@ test("リッチメニューのURLは工程に混ぜない（配信ではない�
 
 test("診断シナリオ以外のURLは無視する", () => {
   const { byNode, unmatched } = deriveIdentifiers([
-    { identifier: "x", messagePack: "13_クーポン_use0-ch1" },
-    { identifier: "y", messagePack: null },
+    { identifier: "x", messagePack: "13_クーポン_use0-ch1", route: "旧QR" },
+    { identifier: "y", messagePack: null, route: "旧QR" },
   ]);
   assert.deepEqual(byNode, {});
   assert.deepEqual(unmatched, []);
@@ -331,7 +361,7 @@ test("診断シナリオ以外のURLは無視する", () => {
 
 test("知らない選択肢名は取りこぼさず unmatched に出す", () => {
   const { unmatched } = deriveIdentifiers([
-    { identifier: "z", messagePack: "7d_q2_知らない選択肢_shindan" },
+    { identifier: "z", messagePack: "7d_q2_知らない選択肢_shindan", route: "旧QR" },
   ]);
   assert.deepEqual(unmatched, ["z"]);
 });

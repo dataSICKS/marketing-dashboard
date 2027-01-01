@@ -276,9 +276,19 @@ export type LinyScenarioFlowResponseBlockCohortsItem = {
   windows: LinyScenarioFlowResponseBlockCohortsItemWindowsItem[];
 };
 
+export type LinyScenarioFlowResponseRichMenuItemRoute =
+  (typeof LinyScenarioFlowResponseRichMenuItemRoute)[keyof typeof LinyScenarioFlowResponseRichMenuItemRoute];
+
+export const LinyScenarioFlowResponseRichMenuItemRoute = {
+  v3: "v3",
+  oldqr: "oldqr",
+  newqr: "newqr",
+} as const;
+
 export type LinyScenarioFlowResponseRichMenuItem = {
   day: number;
   identifier: string;
+  route: LinyScenarioFlowResponseRichMenuItemRoute;
 };
 
 export interface LinyScenarioFlowResponse {

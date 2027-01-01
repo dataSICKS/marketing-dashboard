@@ -109,6 +109,7 @@ export * from "./linyScenarioFlowResponse";
 export * from "./linyScenarioFlowResponseBlockCohortsItem";
 export * from "./linyScenarioFlowResponseBlockCohortsItemWindowsItem";
 export * from "./linyScenarioFlowResponseRichMenuItem";
+export * from "./linyScenarioFlowResponseRichMenuItemRoute";
 export * from "./linyScenarioFlowResponseRouteSummariesItem";
 export * from "./linyScenarioFlowResponseRouteSummariesItemRoute";
 export * from "./logoutInput";

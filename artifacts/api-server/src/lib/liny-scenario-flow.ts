@@ -110,14 +110,28 @@ export const CONTENT_TO_CHOICE: Readonly<Record<"q1" | "q2" | "q3", Readonly<Rec
 /** 配信URLのマスタ1行。`line_url_master` から来る。 */
 export interface UrlMasterRow {
   identifier: string;
-  /** 例 `20d_q3_毛先広がり_shindan` */
+  /** 例 `20d_q3_毛先広がり_shindan`。**経路をまたいで同じ名前が使われる。** */
   messagePack: string | null;
+  /** シートの「経路名」。例 `V3` / `旧QR` / `新QR（アマギフ）` */
+  route: string | null;
 }
+
+/**
+ * シートの「経路名」→ 図の経路。
+ * 診断シナリオのURLは経路ごとに別物が発行されているが、メッセージパック名は
+ * 3経路とも同じなので、**パック名では割れない**。識別子の `_v3_` / `_new_` でも
+ * 見分けられるが、命名の規則に頼らず経路名で引く。
+ */
+export const URL_ROUTE_NAMES: Readonly<Record<string, FlowRoute>> = {
+  "V3": "v3",
+  "旧QR": "oldqr",
+  "新QR（アマギフ）": "newqr",
+};
 
 export interface DerivedIdentifiers {
   byNode: Record<string, string[]>;
   /** リッチメニューのURL。工程の配信ではないので別枠にする */
-  richMenu: { day: number; identifier: string }[];
+  richMenu: { day: number; identifier: string; route: FlowRoute }[];
   /** どの工程にも割り当てられなかった `_shindan` のURL */
   unmatched: string[];
 }
@@ -128,12 +142,12 @@ const PACK = /^(\d+)d_(all|q1|q2|q3|result)_(.+)_shindan$/;
  * 配信URLのマスタから、工程 → 識別子の対応を作る。
  *
  * **ハードコードしない。** シートにURLが足されたら自動で増える。
- * アマギフ経路は通常経路と同じURLを使う（Figmaで「通常経路と同じ」と書かれている工程）ため、
- * 同じ識別子を両方に割り当てる。**クリックとCVは2経路の合計になり、経路別には割れない。**
+ * 経路はシートの「経路名」で決める。メッセージパック名は3経路とも同じものが使われていて、
+ * パック名だけで割り当てると同じ識別子が3経路に入り、アクセスとCVが重複する。
  */
 export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentifiers {
   const byNode: Record<string, string[]> = {};
-  const richMenu: { day: number; identifier: string }[] = [];
+  const richMenu: DerivedIdentifiers["richMenu"] = [];
   const unmatched: string[] = [];
   const nodeIds = new Set(FLOW_NODES.map((n) => n.id));
 
@@ -146,29 +160,29 @@ export function deriveIdentifiers(rows: readonly UrlMasterRow[]): DerivedIdentif
   for (const row of rows) {
     const match = PACK.exec((row.messagePack ?? "").trim());
     if (!match) continue;
+    const route = URL_ROUTE_NAMES[(row.route ?? "").trim()];
+    if (!route) {
+      // 経路名が対応表に無い。増えたときに黙って消えないよう拾っておく
+      unmatched.push(row.identifier);
+      continue;
+    }
     const day = Number(match[1]);
     const branch = match[2] as "all" | "q1" | "q2" | "q3" | "result";
     const content = match[3];
 
     if (content === "リッチメニュー") {
-      richMenu.push({ day, identifier: row.identifier });
+      richMenu.push({ day, identifier: row.identifier, route });
       continue;
     }
     if (branch === "all") {
-      const ok = push(`v3-d${day}`, row.identifier);
-      // 3経路とも同じ工程には同じURLを使っている
-      push(`oldqr-d${day}`, row.identifier);
-      push(`newqr-d${day}`, row.identifier);
-      if (!ok) unmatched.push(row.identifier);
+      if (!push(`${route}-d${day}`, row.identifier)) unmatched.push(row.identifier);
       continue;
     }
     // result はDay0の診断結果。分岐の根拠はQ1なので同じ対応表を使う
     const question = branch === "result" ? "q1" : branch;
     const choice = CONTENT_TO_CHOICE[question][content];
     const index = choice ? BRANCH_CHOICES[question].indexOf(choice) : -1;
-    const ok = index >= 0 && push(`v3-d${day}-${question}-${index + 1}`, row.identifier);
-    if (ok) push(`oldqr-d${day}-${question}-${index + 1}`, row.identifier);
-    if (!ok) {
+    if (index < 0 || !push(`${route}-d${day}-${question}-${index + 1}`, row.identifier)) {
       unmatched.push(row.identifier);
     }
   }
