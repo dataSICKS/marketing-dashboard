@@ -1620,6 +1620,7 @@ components:
         choice: { type: string, nullable: true }
         label: { type: string }
         column: { type: number }
+        unanswered: { type: boolean, description: "Only for friends who have not answered the diagnosis" }
         reached: { type: integer, description: "Estimated: friends whose scenario started at least day days ago" }
         pending: { type: integer, description: "Friends not yet at this day; the number will still grow" }
         clicks: { type: integer }

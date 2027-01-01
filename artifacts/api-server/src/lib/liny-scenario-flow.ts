@@ -42,6 +42,8 @@ export interface FlowNode {
   label: string;
   /** 図の列。分岐は0〜3、全員向けは中央 */
   column: number;
+  /** 診断に答えなかった人だけへの引き上げ配信。branch は all だが母数は全員ではない。 */
+  unanswered?: boolean;
 }
 
 /** 分岐の選択肢。LINYのタグ名（`診断Q1：磨き残し対策` の「：」以降）と同じ並び。 */
@@ -155,11 +157,13 @@ interface StepSpec {
   label: string;
   /** アマギフ経路にも同じ工程があるか */
   amagift: boolean;
+  unanswered?: boolean;
 }
 
 /** 通常経路の工程。Figmaのフロー図の通り。 */
 const STEPS: readonly StepSpec[] = [
   { day: 0, branch: "q1", label: "診断結果", amagift: false },
+  { day: 1, branch: "all", label: "診断を促す（未回答者）", amagift: false, unanswered: true },
   { day: 2, branch: "q1", label: "悩みに答える", amagift: false },
   { day: 4, branch: "all", label: "選ばれる理由", amagift: true },
   { day: 7, branch: "q2", label: "磨き方に答える", amagift: false },
@@ -180,7 +184,7 @@ function buildNodes(): FlowNode[] {
   for (const route of ["normal", "other"] as const) {
     for (const step of STEPS) {
       if (step.branch === "all") {
-        nodes.push({ id: `${route}-d${step.day}`, day: step.day, route, branch: "all", label: step.label, column: 1.5 });
+        nodes.push({ id: `${route}-d${step.day}`, day: step.day, route, branch: "all", label: step.label, column: 1.5, ...(step.unanswered ? { unanswered: true } : {}) });
         continue;
       }
       const choices = BRANCH_CHOICES[step.branch];
@@ -427,6 +431,7 @@ export function flowMetrics(options: {
     let pending = 0;
     let blocked = 0;
     for (const member of members) {
+      if (node.unanswered && choiceOf.get(member.friendId)?.q1) continue;
       if (node.choice) {
         const held = choiceOf.get(member.friendId);
         const answer = held?.[node.branch as "q1" | "q2" | "q3"];

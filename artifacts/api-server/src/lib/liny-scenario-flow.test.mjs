@@ -10,9 +10,9 @@ const start = (friendId, scenarioName, startedAt) => ({ friendId, scenarioName, 
 const access = (friendId, identifier, accessedAt) => ({ friendId, identifier, accessedAt });
 
 test("図の工程はFigmaのフロー図と同じ構造になっている", () => {
-  // 通常経路は Day 0/2/4/7/11/15/18/20/22/24/25
-  assert.deepEqual(routeDays("normal"), [0, 2, 4, 7, 11, 15, 18, 20, 22, 24, 25]);
-  // アマギフ経路は分岐のDay(2/7/20)が無い
+  // 通常経路は Day 0/1/2/4/7/11/15/18/20/22/24/25（Day1は未回答者への引き上げ）
+  assert.deepEqual(routeDays("normal"), [0, 1, 2, 4, 7, 11, 15, 18, 20, 22, 24, 25]);
+  // アマギフ経路は診断に入らないので分岐のDay(2/7/20)もDay1も無い
   assert.deepEqual(routeDays("amagift"), [0, 4, 11, 15, 18, 22, 24, 25]);
 });
 
@@ -70,6 +70,24 @@ test("分岐の工程はその選択肢を選んだ人だけが分母になる",
   assert.equal(rows.find((r) => r.id === "normal-d2-q1-3").reached, 1);
   assert.equal(rows.find((r) => r.id === "normal-d2-q1-2").reached, 0);
   assert.equal(rows.find((r) => r.id === "normal-d4").reached, 3);  // 全員向けは分岐しない
+});
+
+test("Day1の引き上げ配信は診断に答えなかった人だけが分母になる", () => {
+  const starts = [1, 2, 3].map((i) => start(i, SCENARIO_NORMAL, "2026-11-01T00:00:00Z"));
+  const choices = [
+    { friendId: 1, q1: "磨き残し対策" },
+    { friendId: 2, q1: "ラクに続ける歯磨き" },
+    // friendId 3 は診断に答えていない
+  ];
+  const rows = flowMetrics({
+    starts, choices, accesses: [], cvByIdentifier: {}, identifiers: {}, asOf: "2026-12-01T00:00:00Z",
+  });
+  const d1 = rows.find((r) => r.id === "normal-d1");
+  assert.equal(d1.unanswered, true);
+  assert.equal(d1.reached, 1);                                      // 未回答の1人だけ
+  assert.equal(rows.find((r) => r.id === "normal-d4").reached, 3);  // 全員向けは減らない
+  assert.equal(rows.find((r) => r.id === "other-d1").unanswered, true);
+  assert.equal(rows.find((r) => r.id === "amagift-d1"), undefined); // 診断に入らない経路には無い
 });
 
 test("経路が違う人は混ざらない", () => {

@@ -867,6 +867,10 @@ export const GetLinyScenarioFlowResponse = zod.object({
       choice: zod.string().nullish(),
       label: zod.string(),
       column: zod.number(),
+      unanswered: zod
+        .boolean()
+        .optional()
+        .describe("Only for friends who have not answered the diagnosis"),
       reached: zod
         .number()
         .describe(

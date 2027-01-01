@@ -13,7 +13,7 @@ function NodeCard({ node, selected, onSelect, shared }: {
 }) {
   return (
     <button type="button" className={`lf-node ${selected ? "selected" : ""}`} onClick={onSelect} aria-pressed={selected}>
-      <span className="lf-overline">DAY {String(node.day).padStart(2, "0")} · {node.choice ? "回答別配信" : "全員向け配信"}</span>
+      <span className="lf-overline">DAY {String(node.day).padStart(2, "0")} · {node.choice ? "回答別配信" : node.unanswered ? "未回答者向け配信" : "全員向け配信"}</span>
       <strong className="lf-node-title">{node.label}</strong>
       {node.choice && <span className="lf-choice">回答「{node.choice}」</span>}
       <span className="lf-count"><strong>{formatNumber(node.reached)}</strong><span>人</span><small>推定配信対象</small></span>
@@ -78,12 +78,23 @@ export default function LinyFlowDiagram({ nodes, days, title, subtitle, summary,
               {blocks.map((block, index) => {
                 const branching = block.branch !== "all";
                 const previousBranching = index > 0 && blocks[index - 1].branch !== "all";
-                if (!branching) return (
+                if (!branching) {
+                  const unanswered = Boolean(block.nodes[0]?.unanswered);
+                  const stem = <div className="lf-stem" aria-hidden><ArrowDown size={15} /></div>;
+                  const lead = (title: string, kind: string) => (
+                    <div className="lf-merge-label"><GitBranch size={16} /><b>{title}</b><span>DAY {String(block.days[0]).padStart(2, "0")} · {kind}</span></div>
+                  );
+                  return (
                   <div key={`${block.branch}-${block.days[0]}`}>
-                    {previousBranching ? <><div className="lf-merge-lines" aria-hidden /><div className="lf-merge-label"><GitBranch size={16} /><b>回答別の4経路が合流</b><span>DAY {String(block.days[0]).padStart(2, "0")} · 全員向け配信</span></div></> : <div className="lf-stem" aria-hidden><ArrowDown size={15} /></div>}
+                    {unanswered
+                      ? <>{stem}{lead("診断に答えなかった人だけ", "未回答者向け配信")}</>
+                      : previousBranching
+                      ? <><div className="lf-merge-lines" aria-hidden />{lead("回答別の4経路が合流", "全員向け配信")}</>
+                      : stem}
                     <div className="lf-common">{block.nodes.map(renderNode)}</div>
                   </div>
-                );
+                  );
+                }
                 const columns = [...new Set(block.nodes.map(n => n.column))].sort((a, b) => a - b);
                 return (
                   <div key={`${block.branch}-${block.days[0]}`} className="lf-branch-block">

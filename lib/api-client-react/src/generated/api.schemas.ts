@@ -216,6 +216,8 @@ export interface LinyScenarioFlowNode {
   choice?: string | null;
   label: string;
   column: number;
+  /** Only for friends who have not answered the diagnosis */
+  unanswered?: boolean;
   /** Estimated: friends whose scenario started at least day days ago */
   reached: number;
   /** Friends not yet at this day; the number will still grow */
