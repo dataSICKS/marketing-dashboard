@@ -1663,12 +1663,19 @@ components:
           type: array
           items:
             type: object
-            required: [route, started, branched]
+            required: [route, started, branched, delivered, left, clicks, cv, measured]
             properties:
               route: { type: string, enum: [v3, oldqr, newqr] }
               started: { type: integer, description: Friends who started the scenario }
               branched: { type: integer, description: Of those, how many answered the diagnostic }
               branchRate: { type: number, nullable: true }
+              delivered: { type: integer, description: Total deliveries across steps, not people }
+              left: { type: integer, description: Total who had already left, across steps }
+              clicks: { type: integer }
+              cv: { type: integer }
+              cvr: { type: number, nullable: true, description: cv / clicks }
+              cvrOnDelivered: { type: number, nullable: true, description: cv / delivered }
+              measured: { type: boolean }
         blockCohorts:
           type: array
           description: Block rate by friend-add week; denominator differs per window

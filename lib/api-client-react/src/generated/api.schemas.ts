@@ -260,6 +260,17 @@ export type LinyScenarioFlowResponseRouteSummariesItem = {
   /** Of those */
   branched: number;
   branchRate?: number | null;
+  /** Total deliveries across steps */
+  delivered: number;
+  /** Total who had already left */
+  left: number;
+  clicks: number;
+  cv: number;
+  /** cv / clicks */
+  cvr?: number | null;
+  /** cv / delivered */
+  cvrOnDelivered?: number | null;
+  measured: boolean;
 };
 
 export type LinyScenarioFlowResponseBlockCohortsItemWindowsItem = {

@@ -4,7 +4,7 @@ import {
   FLOW_NODES, BRANCH_CHOICES, RESULT_TYPES, routeDays, flowMetrics,
   SCENARIO_V3, SCENARIO_OLDQR, SCENARIO_NEWQR,
   SCENARIO_OLDQR_BEFORE_RENAME, SCENARIO_NEWQR_BEFORE_RENAME,
-  unknownScenarioNames, deriveIdentifiers, routeSummaries,
+  unknownScenarioNames, deriveIdentifiers, routeSummaries, routeTotals,
   isIsoDate, jstDateFromIso, isDateInRange, effectiveAsOfForRange,
 } from "./liny-scenario-flow.ts";
 
@@ -135,6 +135,46 @@ test("停止とブロックの両方があるときは早い方で抜けたと�
   assert.equal(rows.find((r) => r.id === "v3-d4").reached, 1);     // 5日後なのでDay4は受けている
   assert.equal(rows.find((r) => r.id === "v3-d11").reached, 0);    // Day11の前に抜けた
   assert.equal(rows.find((r) => r.id === "v3-d11").left, 1);
+});
+
+test("シナリオ別サマリーは延べ通数で合計する", () => {
+  const starts = [1, 2].map((i) => start(i, SCENARIO_V3, "2026-11-01T00:00:00Z"));
+  const choices = [{ friendId: 1, q1: "磨き残し対策" }];   // 2人目は未回答
+  const rows = flowMetrics({
+    starts, choices, accesses: [], identifiers: { "v3-d4": ["a"], "v3-d11": ["b"] },
+    clicksByIdentifier: { a: 30, b: 10 }, cvByIdentifier: { a: 3, b: 1 },
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  const v3 = routeTotals(rows).find((t) => t.route === "v3");
+  // 全員向け8工程×2人 ＋ 分岐4工程×回答者1人 ＋ Day1は未回答の1人
+  const byHand = rows.filter((r) => r.route === "v3").reduce((sum, r) => sum + r.reached, 0);
+  assert.equal(v3.delivered, byHand);
+  assert.ok(v3.delivered > 2);              // 人数ではなく延べ
+  assert.equal(v3.clicks, 40);
+  assert.equal(v3.cv, 4);
+  assert.equal(v3.cvr, 4 / 40);
+  assert.equal(v3.cvrOnDelivered, 4 / byHand);
+  assert.equal(v3.measured, true);
+  // 識別子を持たない経路は測れていない
+  assert.equal(routeTotals(rows).find((t) => t.route === "oldqr").measured, false);
+});
+
+test("シナリオ別サマリーは経路をまたいで混ざらない", () => {
+  const starts = [
+    start(1, SCENARIO_V3, "2026-11-01T00:00:00Z"),
+    start(2, SCENARIO_OLDQR, "2026-11-01T00:00:00Z"),
+  ];
+  const rows = flowMetrics({
+    starts, choices: [], accesses: [],
+    identifiers: { "v3-d4": ["a"], "oldqr-d4": ["b"] },
+    clicksByIdentifier: { a: 5, b: 7 }, cvByIdentifier: { a: 1, b: 2 },
+    asOf: "2026-12-01T00:00:00Z",
+  });
+  const totals = routeTotals(rows);
+  assert.equal(totals.find((t) => t.route === "v3").clicks, 5);
+  assert.equal(totals.find((t) => t.route === "oldqr").clicks, 7);
+  assert.equal(totals.find((t) => t.route === "v3").cv, 1);
+  assert.equal(totals.find((t) => t.route === "oldqr").cv, 2);
 });
 
 test("経路が違う人は混ざらない", () => {

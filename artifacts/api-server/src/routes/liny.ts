@@ -11,6 +11,7 @@ import {
   flowMetrics,
   routeDays,
   routeSummaries,
+  routeTotals,
   deriveIdentifiers,
   unknownScenarioNames,
   isIsoDate,
@@ -93,6 +94,7 @@ const NOTES = [
   "「未計測」の工程は0件ではありません。LINYに計測URLとして登録されていないURLは、アクセスされてもログに残らないためです。登録すればその日から数字が入ります。",
   "CVRは2種類あります。「CV / アクセス」はLPの決定率、「CV / 配信数」は配信全体の効率です。どちらを見るかで評価が変わります。",
   "「残り」は、まだそのDayに到達していない人数です。0でない工程の数字はこれから増えます。",
+  "シナリオ別サマリーの**配信数は延べ通数**です。1人が複数の工程を受け取るため、流入数より大きくなります。分岐のある工程は診断に回答した人しか入らないので、流入数×工程数にもなりません。",
 ];
 
 router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
@@ -127,6 +129,7 @@ router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
       blocks: sources.blocks,
       asOf,
     });
+    const totalsByRoute = new Map(routeTotals(nodes).map((t) => [t.route, t]));
     const notes = [...NOTES];
     const unknown = unknownScenarioNames(sources.scenarioCounts.map((s) => s.name));
     if (unknown.length) {
@@ -137,7 +140,10 @@ router.get("/liny/scenario-flow", async (req, res): Promise<void> => {
       v3Days: routeDays("v3"),
       oldqrDays: routeDays("oldqr"),
       newqrDays: routeDays("newqr"),
-      routeSummaries: routeSummaries(sources.starts, sources.choices),
+      routeSummaries: routeSummaries(sources.starts, sources.choices).map((summary) => {
+        const totals = totalsByRoute.get(summary.route);
+        return { ...summary, ...totals, route: summary.route };
+      }),
       blockCohorts: blockCohorts(sources.friends, sources.blocks,
         { grain: "week", windows: BLOCK_WINDOWS, asOf }),
       scenarioCounts: sources.scenarioCounts,

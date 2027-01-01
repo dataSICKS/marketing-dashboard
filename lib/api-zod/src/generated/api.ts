@@ -905,6 +905,13 @@ export const GetLinyScenarioFlowResponse = zod.object({
       started: zod.number().describe("Friends who started the scenario"),
       branched: zod.number().describe("Of those"),
       branchRate: zod.number().nullish(),
+      delivered: zod.number().describe("Total deliveries across steps"),
+      left: zod.number().describe("Total who had already left"),
+      clicks: zod.number(),
+      cv: zod.number(),
+      cvr: zod.number().nullish().describe("cv \/ clicks"),
+      cvrOnDelivered: zod.number().nullish().describe("cv \/ delivered"),
+      measured: zod.boolean(),
     }),
   ),
   blockCohorts: zod

@@ -3,6 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import LinyFlowDiagram from "@/components/LinyFlowDiagram";
 import LinyBlockCohorts from "@/components/LinyBlockCohorts";
 import LinyStepPerformance from "@/components/LinyStepPerformance";
+import LinyRouteSummary from "@/components/LinyRouteSummary";
 import { buildLinyFlowUrl, isInvertedDateRange, parseLinyFlowDateParams } from "@/lib/liny-flow-url";
 import { useEffect, useMemo, useState } from "react";
 
@@ -212,6 +213,13 @@ export default function LinyFlowPage() {
           ))}
         </div>
       </div>
+
+      <LinyRouteSummary
+        rows={routeSummaries}
+        labels={{ v3: routeMeta.v3.label, newqr: routeMeta.newqr.label, oldqr: routeMeta.oldqr.label }}
+        active={route}
+        onSelect={(value) => setRoute(value as typeof route)}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-1" role="group" aria-label="表示する経路">

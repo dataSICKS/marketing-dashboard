@@ -296,6 +296,49 @@ export interface RouteSummary {
   branchRate: number | null;
 }
 
+/**
+ * シナリオ単位の合計。図を見なくても経路どうしを並べて比べられるようにする。
+ *
+ * **`delivered` は人数ではなく延べ通数。** 1人が11工程ぶん受け取れば11と数える。
+ * 分岐のある工程は回答者しか入らないので、延べ通数は「流入数 × 工程数」にはならない。
+ */
+export interface RouteTotals {
+  route: FlowRoute;
+  /** 延べ配信数。各工程の配信数の合計 */
+  delivered: number;
+  /** 延べ離脱数。各工程で「その日より前に抜けていた」人の合計 */
+  left: number;
+  clicks: number;
+  cv: number;
+  /** cv / clicks。LPに来た人のうち買った割合 */
+  cvr: number | null;
+  /** cv / delivered。配信1通あたりの成果 */
+  cvrOnDelivered: number | null;
+  /** 識別子が1本でも割り当たっている工程があるか。false ならアクセス・CVは測れていない */
+  measured: boolean;
+}
+
+/** リッチメニューは工程の配信ではないので入らない（deriveIdentifiers が別枠にしている）。 */
+export function routeTotals(nodes: readonly FlowNodeMetrics[]): RouteTotals[] {
+  return (["v3", "oldqr", "newqr"] as const).map((route) => {
+    const rows = nodes.filter((node) => node.route === route);
+    const sum = (pick: (node: FlowNodeMetrics) => number) => rows.reduce((total, node) => total + pick(node), 0);
+    const delivered = sum((node) => node.reached);
+    const clicks = sum((node) => node.clicks);
+    const cv = sum((node) => node.cv);
+    return {
+      route,
+      delivered,
+      left: sum((node) => node.left),
+      clicks,
+      cv,
+      cvr: clicks ? cv / clicks : null,
+      cvrOnDelivered: delivered ? cv / delivered : null,
+      measured: rows.some((node) => node.measured),
+    };
+  });
+}
+
 export interface BlockEvent {
   friendId: number;
   blockedAt: string;
